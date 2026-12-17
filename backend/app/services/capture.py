@@ -322,7 +322,7 @@ async def _capture_visuals(
         {
             "id": "hero",
             "file": "hero.jpg",
-            "heading": extracted.get("headings", [{}])[0].get("text", ""),
+            "heading": hero_heading_from_extraction(extracted),
             "label": "Homepage",
             "scroll_y": 0,
         }
@@ -403,6 +403,15 @@ async def _capture_visuals(
         )
 
     return visuals
+
+
+def hero_heading_from_extraction(extracted: dict[str, Any]) -> str:
+    """Return the first useful heading, falling back to the document title."""
+    for heading in extracted.get("headings") or []:
+        text = _clean_text(heading.get("text"), 240)
+        if text:
+            return text
+    return _clean_text(extracted.get("title"), 240)
 
 
 async def capture_website(

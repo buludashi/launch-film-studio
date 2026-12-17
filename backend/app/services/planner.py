@@ -215,7 +215,7 @@ def _trim_sentence(text: str, max_chars: int) -> str:
 
 def _strip_title_suffix(title: str) -> str:
     cleaned = _clean(title)
-    for separator in (" | ", " — ", " – ", " - ", " :: "):
+    for separator in (" | ", " — ", " – ", " - ", " :: ", "，", "：", ":"):
         if separator in cleaned:
             first = cleaned.split(separator, 1)[0].strip()
             if 2 <= len(first) <= 42:
@@ -352,7 +352,10 @@ def _benefit_candidates(
             break
 
     sentences = _split_sentences(
-        capture.get("body_text") or capture.get("description") or ""
+        capture.get("description")
+        or capture.get("og_description")
+        or capture.get("body_text")
+        or ""
     )
     for sentence in sentences:
         cleaned = _trim_sentence(sentence, 150)
@@ -368,16 +371,29 @@ def _benefit_candidates(
             break
 
     fallback_body = _trim_sentence(description or tagline, 170)
+    chinese_fallback = _looks_chinese(
+        " ".join([product_name, tagline, description])
+    )
+    if len(candidates) == 1 and tagline and candidates[0].body != tagline:
+        fallback_body = _trim_sentence(tagline, 170)
     while len(candidates) < 2:
         ordinal = len(candidates) + 1
         if fallback_body:
-            heading = product_name if ordinal == 1 else "Made for your next step"
+            heading = (
+                product_name
+                if ordinal == 1
+                else ("为下一步而生" if chinese_fallback else "Made for your next step")
+            )
             candidates.append(Benefit(heading=heading, body=fallback_body))
         else:
             candidates.append(
                 Benefit(
                     heading=product_name,
-                    body="Discover the product and explore the full experience online.",
+                    body=(
+                        "在线探索完整的产品体验。"
+                        if chinese_fallback
+                        else "Discover the product and explore the full experience online."
+                    ),
                 )
             )
     return candidates

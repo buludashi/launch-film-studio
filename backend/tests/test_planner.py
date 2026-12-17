@@ -146,6 +146,36 @@ def test_sparse_page_still_produces_a_complete_plan() -> None:
     assert plan["product"]["domain"] == "tiny.example"
 
 
+def test_homepage_without_semantic_headings_still_builds_a_chinese_plan() -> None:
+    capture = {
+        "url": "https://www.baidu.com/",
+        "title": "百度一下，你就知道",
+        "description": (
+            "全球领先的中文搜索引擎、致力于让网民更便捷地获取信息，找到所求。"
+            "百度超过千亿的中文网页数据库，可以瞬间找到相关的搜索结果。"
+        ),
+        "headings": [],
+        "sections": [],
+        "ctas": [{"text": "百度一下", "href": ""}],
+        "body_text": "新闻 hao123 地图 贴吧 视频 图片",
+        "visual": {},
+        "visuals": [
+            {"id": "hero", "file": "hero.jpg", "heading": "", "label": "Homepage"}
+        ],
+    }
+
+    plan = plan_from_capture(capture)
+
+    assert plan["product"]["name"] == "百度一下"
+    assert sum(scene["duration"] for scene in plan["scenes"]) == 24.0
+    assert [scene["title"] for scene in plan["scenes"][2:4]] == [
+        "百度一下",
+        "为下一步而生",
+    ]
+    assert "新闻 hao123" not in plan["scenes"][2]["body"]
+    assert "百度超过千亿" in plan["scenes"][2]["body"]
+
+
 def test_fixture_json_is_valid_and_contains_required_sections() -> None:
     fixture = Path(__file__).parent / "fixtures" / "northstar.html"
     html = fixture.read_text(encoding="utf-8")
