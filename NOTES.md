@@ -172,6 +172,29 @@ generation completed successfully:
 - browser console errors and bad responses: 0
 - no black frames or silent gaps detected
 
+### Taobao heavy-homepage compatibility check
+
+The real `https://www.taobao.com/` homepage initially crashed Chromium on the
+1GB Railway container during capture. The final capture pipeline runs each
+attempt in its own process group, reaps all browser memory before retrying,
+and degrades through three modes:
+
+1. normal: media and manifests blocked, Service Workers blocked
+2. lightweight: also blocks fonts, shortens load waiting and scrolling
+3. minimal: also blocks images and runs the page without page JavaScript,
+   preserving static HTML/CSS, title, meta description, and a reliable hero
+   screenshot
+
+The deployed Taobao job completed in about **83 seconds**. A browser follow-up
+reopened the generated film and confirmed:
+
+- product name: 淘宝
+- video: 1920x1080, 24s, H.264/yuv420p with AAC audio
+- poster: 1920x1080 and visibly loaded from the online endpoint
+- video, poster, and caption download endpoints all returned HTTP 200
+- caption and on-screen brand copy use Taobao's real Chinese description
+- console errors and bad responses: 0
+
 ### Final deployed acceptance
 
 The final Chinese-interface Railway deployment was tested from a fresh Chrome
@@ -225,12 +248,18 @@ context after deploying commit `241921c`:
    creation. The capture fallback now uses the document title when no heading
    exists, the sparse-page planner uses clean meta-description sentences
    instead of navigation text, and Chinese fallback scene labels are used.
+8. **Heavy homepage capture.** Taobao's JavaScript and media volume crashed
+   Chromium under the 1GB limit. Capture attempts now run in isolated process
+   groups, browser resources are progressively blocked, the minimal fallback
+   disables page scripts and unnecessary media, and generic `alt="logo"`
+   values or campaign-only page titles are no longer accepted as the product
+   name.
 
 ## Time
 
 Active assistant implementation and verification time was approximately
-**70 minutes**, from the first development-plan commit at 17:00 to the
-successful deployed Baidu acceptance around 18:10 China Standard Time. This
+**95 minutes**, from the first development-plan commit at 17:00 to the
+successful deployed Taobao compatibility verification around 18:35 China Standard Time. This
 excludes time spent by the candidate completing external account
 authentication and verification.
 
