@@ -33,11 +33,8 @@ RUN pip install --upgrade pip && \
 COPY --from=frontend-builder /build/frontend/dist /app/frontend/dist
 COPY assets/music /app/assets/music
 
-RUN mkdir -p /data/jobs && \
-    useradd --create-home --shell /bin/bash studio && \
-    chown -R studio:studio /data /app
+RUN mkdir -p /data/jobs
 
-USER studio
 EXPOSE 8080
 
 CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --workers 1"]
