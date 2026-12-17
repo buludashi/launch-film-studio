@@ -22,7 +22,11 @@ COPY backend/ /app/backend/
 RUN pip install --upgrade pip && \
     pip install . && \
     apt-get update && \
-    apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core fonts-noto-cjk && \
+    apt-get install -y --no-install-recommends \
+      ffmpeg \
+      fonts-dejavu-core \
+      fonts-noto-cjk \
+      libatomic1 && \
     playwright install --with-deps chromium && \
     rm -rf /var/lib/apt/lists/*
 
