@@ -50,26 +50,26 @@ const stages = computed(() => {
   return [
     {
       key: "capture",
-      label: "Capture",
-      description: "Real screenshots, words, and brand signals",
+      label: "采集",
+      description: "截取真实画面、文案与品牌信号",
       threshold: 28,
     },
     {
       key: "plan",
-      label: "Direct",
-      description: "A five-scene story built from the site",
+      label: "策划",
+      description: "根据网站内容编排五幕故事",
       threshold: 42,
     },
     {
       key: "render",
-      label: "Render",
-      description: "576 frames in 1080p with original motion",
+      label: "渲染",
+      description: "用原创动效渲染 576 帧 1080p 画面",
       threshold: 93,
     },
     {
       key: "verify",
-      label: "Master",
-      description: "H.264 video, AAC music, poster, and caption",
+      label: "成片",
+      description: "输出 H.264 视频、AAC 音轨、海报和文案",
       threshold: 100,
     },
   ].map((stage, index) => {
@@ -106,7 +106,7 @@ const verification = computed(
 );
 const durationLabel = computed(() => {
   const duration = verification.value?.video?.duration_seconds;
-  return duration ? `${Number(duration).toFixed(1)}s` : "24.0s";
+  return duration ? `${Number(duration).toFixed(1)} 秒` : "24.0 秒";
 });
 
 function stopPolling() {
@@ -142,7 +142,7 @@ async function pollJob(jobId) {
       ...job.value,
       status: "failed",
       stage: "failed",
-      message: "Connection to the job was lost",
+      message: "与生成任务的连接已中断",
       error: error.message,
     };
     await refreshRecent();
@@ -152,7 +152,7 @@ async function pollJob(jobId) {
 async function submitJob(rawUrl = url.value) {
   const candidate = String(rawUrl || "").trim();
   if (!candidate) {
-    formError.value = "Enter a public website URL to begin.";
+    formError.value = "请输入一个公开的网站 URL。";
     return;
   }
   formError.value = "";
@@ -213,11 +213,12 @@ async function copyCaption() {
 
 function formatRecentDate(value) {
   try {
-    return new Intl.DateTimeFormat("en", {
+    return new Intl.DateTimeFormat("zh-CN", {
       month: "short",
       day: "numeric",
       hour: "numeric",
       minute: "2-digit",
+      hour12: false,
     }).format(new Date(value));
   } catch {
     return "";
@@ -225,8 +226,8 @@ function formatRecentDate(value) {
 }
 
 function statusLabel(entry) {
-  if (entry.status === "succeeded") return "Ready";
-  if (entry.status === "failed") return "Failed";
+  if (entry.status === "succeeded") return "就绪";
+  if (entry.status === "failed") return "失败";
   return `${entry.progress || 0}%`;
 }
 
@@ -263,15 +264,15 @@ onBeforeUnmount(() => {
 <template>
   <div class="site-shell">
     <header class="topbar">
-      <button class="brand" type="button" aria-label="Launch Film Studio home" @click="startFresh">
+      <button class="brand" type="button" aria-label="返回发布片工作室首页" @click="startFresh">
         <span class="brand-glyph" aria-hidden="true"><i></i><b></b></span>
-        <span class="brand-word">Launch Film Studio</span>
+        <span class="brand-word">发布片工作室</span>
       </button>
       <div class="topbar-right">
-        <span class="format-note">1920 × 1080 / 24 SECONDS</span>
+        <span class="format-note">1920 × 1080 / 24 秒</span>
         <span class="system-state" :class="{ offline: health && health.status !== 'ok' }">
           <i></i>
-          {{ health?.status === "ok" ? "Studio online" : "Connecting" }}
+          {{ health?.status === "ok" ? "工作台在线" : "连接中" }}
         </span>
       </div>
     </header>
@@ -279,18 +280,18 @@ onBeforeUnmount(() => {
     <main>
       <section class="hero" :class="{ 'has-job': job }">
         <div class="hero-copy">
-          <div class="micro-label"><span>01</span> Website to launch film</div>
+          <div class="micro-label"><span>01</span> 从网站到发布片</div>
           <h1>
-            Your website,
-            <em>cut into a launch film.</em>
+            把你的网站，
+            <em>剪成一支发布片。</em>
           </h1>
           <p class="hero-lede">
-            Enter a public URL. We capture the real product, direct a five-scene
-            story, and master a 24-second film with music in minutes.
+            输入一个公开网址。我们会截取真实产品画面，编排五幕故事，
+            在几分钟内完成一支带音乐的 24 秒发布片。
           </p>
 
           <form class="url-form" @submit.prevent="submitJob()">
-            <label for="site-url">Website URL</label>
+            <label for="site-url">网站 URL</label>
             <div class="url-control" :class="{ error: formError }">
               <span v-if="showProtocol" class="protocol" aria-hidden="true">https://</span>
               <input
@@ -300,7 +301,7 @@ onBeforeUnmount(() => {
                 type="text"
                 inputmode="url"
                 autocomplete="url"
-                placeholder="yourproduct.com"
+                placeholder="输入产品官网地址"
                 :disabled="active || submitting"
                 aria-describedby="url-hint url-error"
               />
@@ -309,7 +310,7 @@ onBeforeUnmount(() => {
                 type="submit"
                 :disabled="active || submitting || !url.trim()"
               >
-                <span>{{ active || submitting ? "Generating" : job ? "Cut another" : "Generate film" }}</span>
+                <span>{{ active || submitting ? "生成中" : job ? "再制作一部" : "生成发布片" }}</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M5 12h13M13 6l6 6-6 6" />
                 </svg>
@@ -319,22 +320,22 @@ onBeforeUnmount(() => {
               {{ formError }}
             </p>
             <p v-else id="url-hint" class="form-hint">
-              Public marketing sites work best. No login or setup required.
+              公开的产品官网效果最好，无需登录或额外配置。
             </p>
           </form>
 
-          <div class="proof-row" aria-label="Output specifications">
-            <div><strong>24s</strong><span>Launch story</span></div>
-            <div><strong>1080p</strong><span>H.264 + AAC</span></div>
-            <div><strong>5</strong><span>Purposeful scenes</span></div>
-            <div><strong>3</strong><span>Ready-to-post files</span></div>
+          <div class="proof-row" aria-label="输出规格">
+            <div><strong>24 秒</strong><span>发布故事</span></div>
+            <div><strong>1080P</strong><span>H.264 + AAC</span></div>
+            <div><strong>5</strong><span>精心设计的镜头</span></div>
+            <div><strong>3</strong><span>可直接发布文件</span></div>
           </div>
         </div>
 
-        <aside class="screening-card" aria-label="Film process preview">
+        <aside class="screening-card" aria-label="成片流程预览">
           <div class="screening-head">
-            <span>SCREENING ROOM</span>
-            <span>TAKE {{ job ? "01" : "—" }}</span>
+            <span>放映室</span>
+            <span>镜头 {{ job ? "01" : "—" }}</span>
           </div>
 
           <div v-if="!job" class="idle-slate">
@@ -343,19 +344,19 @@ onBeforeUnmount(() => {
               <div class="slate-lines" aria-hidden="true">
                 <i></i><i></i><i></i><i></i>
               </div>
-              <div class="slate-caption">SECONDS / 576 FRAMES / ONE TAKE</div>
+              <div class="slate-caption">秒 / 576 帧 / 一次成片</div>
             </div>
             <div class="slate-footer">
-              <span>REAL SITE CAPTURE</span>
-              <span>ORIGINAL MOTION</span>
-              <span>READY TO POST</span>
+              <span>真实网站采集</span>
+              <span>原创动效</span>
+              <span>即拿即发</span>
             </div>
           </div>
 
           <div v-else-if="active" class="working-slate">
             <div class="working-meta">
               <div>
-                <span class="working-label">NOW GENERATING</span>
+                <span class="working-label">正在生成</span>
                 <h2>{{ displayDomain }}</h2>
               </div>
               <span class="elapsed">{{ elapsedLabel }}</span>
@@ -383,17 +384,17 @@ onBeforeUnmount(() => {
 
           <div v-else-if="failed" class="failure-slate" role="alert">
             <div class="failure-mark">!</div>
-            <span class="working-label">THE CUT STOPPED</span>
-            <h2>We couldn’t finish this film.</h2>
-            <p>{{ job.error || "The website could not be turned into a film." }}</p>
+            <span class="working-label">本次制作中断</span>
+            <h2>这部发布片没能完成。</h2>
+            <p>{{ job.error || "暂时无法把这个网站制作成发布片。" }}</p>
             <button class="retry-button" type="button" :disabled="submitting" @click="submitJob(job.url)">
-              Try this URL again
+              重新尝试此 URL
               <span aria-hidden="true">↗</span>
             </button>
           </div>
 
           <div v-else class="success-slate">
-            <span class="working-label">FILM READY / TAKE 01</span>
+            <span class="working-label">成片就绪 / 镜头 01</span>
             <h2>{{ job.result?.product_name || displayDomain }}</h2>
             <p>{{ job.result?.tagline }}</p>
             <div class="success-tags">
@@ -401,7 +402,7 @@ onBeforeUnmount(() => {
               <span>1920 × 1080</span>
               <span>H.264 + AAC</span>
             </div>
-            <a class="jump-link" href="#screening-result">Open the screening room <span>↓</span></a>
+            <a class="jump-link" href="#screening-result">打开放映室 <span>↓</span></a>
           </div>
         </aside>
       </section>
@@ -409,17 +410,17 @@ onBeforeUnmount(() => {
       <section v-if="succeeded && output" id="screening-result" class="result-section">
         <div class="section-heading">
           <div>
-            <div class="micro-label"><span>02</span> Final cut</div>
-            <h2>Press play. Then post it.</h2>
+            <div class="micro-label"><span>02</span> 最终成片</div>
+            <h2>按下播放。然后发布。</h2>
           </div>
           <div class="result-actions">
             <a class="download-primary" :href="output.videoDownload">
-              Download video.mp4
+              下载 video.mp4
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 3v12m0 0 5-5m-5 5-5-5M4 20h16" />
               </svg>
             </a>
-            <button class="quiet-button" type="button" @click="startFresh">Cut another site</button>
+            <button class="quiet-button" type="button" @click="startFresh">再制作一部</button>
           </div>
         </div>
 
@@ -427,7 +428,7 @@ onBeforeUnmount(() => {
           <article class="video-panel">
             <div class="panel-label">
               <span>VIDEO.MP4</span>
-              <span>{{ durationLabel }} / 24 FPS</span>
+              <span>{{ durationLabel }} / 24 帧</span>
             </div>
             <div class="video-frame">
               <video
@@ -437,7 +438,7 @@ onBeforeUnmount(() => {
                 playsinline
                 preload="metadata"
               >
-                Your browser does not support HTML video playback.
+                当前浏览器不支持 HTML 视频播放。
               </video>
             </div>
             <div class="technical-row">
@@ -454,10 +455,10 @@ onBeforeUnmount(() => {
                 <span>POSTER.PNG</span>
                 <span>1920 × 1080</span>
               </div>
-              <a :href="output.posterDownload" class="poster-image-link" aria-label="Download poster.png">
+              <a :href="output.posterDownload" class="poster-image-link" aria-label="下载 poster.png">
                 <img
                   :src="output.poster"
-                  :alt="`Poster for ${job.result?.product_name || displayDomain}`"
+                  :alt="`${job.result?.product_name || displayDomain} 的发布片海报`"
                 />
                 <span class="poster-download">PNG <b>↓</b></span>
               </a>
@@ -467,14 +468,14 @@ onBeforeUnmount(() => {
               <div class="panel-label">
                 <span>CAPTION.TXT</span>
                 <button type="button" @click="copyCaption">
-                  {{ copied ? "Copied" : "Copy text" }}
+                  {{ copied ? "已复制" : "复制文本" }}
                 </button>
               </div>
               <blockquote>
-                {{ job.result?.caption || "Your site-specific social caption is ready to download." }}
+                {{ job.result?.caption || "网站专属社交媒体文案已生成，可直接下载。" }}
               </blockquote>
               <a :href="output.captionDownload" class="caption-download">
-                Download caption.txt
+                下载 caption.txt
                 <span aria-hidden="true">↓</span>
               </a>
             </article>
@@ -484,8 +485,8 @@ onBeforeUnmount(() => {
         <div class="source-note">
           <span class="source-icon" aria-hidden="true">✦</span>
           <p>
-            Built from <strong>{{ displayDomain }}</strong> — real screenshots,
-            real page copy, and a palette sampled from the site.
+            基于 <strong>{{ displayDomain }}</strong> 制作 —— 使用真实截图、
+            网站原文，以及从页面提取的品牌配色。
           </p>
           <span>{{ job.result?.music?.replace(".wav", "").replaceAll("-", " ") }}</span>
         </div>
@@ -493,8 +494,8 @@ onBeforeUnmount(() => {
 
       <section v-if="recentJobs.length" class="recent-section" aria-labelledby="recent-heading">
         <div class="recent-heading">
-          <h2 id="recent-heading">Recent cuts</h2>
-          <span>{{ recentJobs.length }} {{ recentJobs.length === 1 ? "film" : "films" }}</span>
+          <h2 id="recent-heading">最近生成</h2>
+          <span>共 {{ recentJobs.length }} 部</span>
         </div>
         <div class="recent-grid">
           <button
@@ -520,10 +521,10 @@ onBeforeUnmount(() => {
     <footer class="footer">
       <div class="brand footer-brand">
         <span class="brand-glyph" aria-hidden="true"><i></i><b></b></span>
-        <span class="brand-word">Launch Film Studio</span>
+        <span class="brand-word">发布片工作室</span>
       </div>
-      <p>Point at a URL. Leave with a launch film.</p>
-      <span class="footer-format">VUE 3 / PYTHON / 24 FPS</span>
+      <p>输入一个网址，带走一支发布片。</p>
+      <span class="footer-format">VUE 3 / PYTHON / 24 帧</span>
     </footer>
   </div>
 </template>

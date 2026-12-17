@@ -10,7 +10,7 @@ async function request(path, options = {}) {
     });
   } catch {
     throw new Error(
-      "The studio server could not be reached. Check your connection and try again.",
+      "无法连接发布片工作室，请检查网络后重试。",
     );
   }
 
@@ -25,7 +25,7 @@ async function request(path, options = {}) {
   if (!response.ok) {
     const detail =
       payload && typeof payload === "object" ? payload.detail : payload;
-    throw new Error(detail || `Request failed with status ${response.status}.`);
+    throw new Error(detail || `请求失败（状态码 ${response.status}）。`);
   }
   return payload;
 }
