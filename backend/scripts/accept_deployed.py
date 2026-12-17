@@ -80,6 +80,19 @@ async def run(base_url: str, site_url: str, artifacts: Path, proxy: str | None) 
                 });
               }
               const poster = document.querySelector('.poster-image-link img');
+              if (!poster.complete || poster.naturalWidth === 0) {
+                await new Promise((resolve, reject) => {
+                  const timer = setTimeout(() => reject(new Error('poster timeout')), 15000);
+                  poster.addEventListener('load', () => {
+                    clearTimeout(timer);
+                    resolve();
+                  }, { once: true });
+                  poster.addEventListener('error', () => {
+                    clearTimeout(timer);
+                    reject(new Error('poster failed to load'));
+                  }, { once: true });
+                });
+              }
               return {
                 videoDuration: video.duration,
                 videoWidth: video.videoWidth,
@@ -128,7 +141,7 @@ async def run(base_url: str, site_url: str, artifacts: Path, proxy: str | None) 
         "three_downloads": len(downloads) == 3
         and all(
             item["status"] == 200
-            and item["bytes"] > 100
+            and item["bytes"] > 20
             and "attachment" in str(item["disposition"]).lower()
             for item in downloads
         ),

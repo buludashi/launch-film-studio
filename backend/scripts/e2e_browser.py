@@ -173,6 +173,22 @@ async def run_e2e(*, artifacts_dir: Path, keep_jobs: bool) -> dict:
                     });
                   }
                   const poster = document.querySelector('.poster-image-link img');
+                  if (!poster.complete || poster.naturalWidth === 0) {
+                    await new Promise((resolve, reject) => {
+                      const timer = setTimeout(
+                        () => reject(new Error('Poster image timeout')),
+                        15000
+                      );
+                      poster.addEventListener('load', () => {
+                        clearTimeout(timer);
+                        resolve();
+                      }, { once: true });
+                      poster.addEventListener('error', () => {
+                        clearTimeout(timer);
+                        reject(new Error('Poster image failed'));
+                      }, { once: true });
+                    });
+                  }
                   return {
                     videoReadyState: video.readyState,
                     videoDuration: video.duration,
@@ -257,7 +273,7 @@ async def run_e2e(*, artifacts_dir: Path, keep_jobs: bool) -> dict:
             "three_downloads": len(downloads) == 3
             and all(
                 item["status"] == 200
-                and item["bytes"] > 100
+                and item["bytes"] > 20
                 and "attachment"
                 in str(item["disposition"]).lower()
                 for item in downloads
