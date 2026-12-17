@@ -415,16 +415,33 @@ AI collaboration logs are exported separately before submission.
 
 ## 10. Acceptance Checklist
 
-- [ ] Frontend uses Vue 3 and Vite.
-- [ ] Backend uses Python and serves the compiled frontend.
-- [ ] Backend and frontend changes have separate Git commits.
-- [ ] Public URL validation blocks internal addresses.
-- [ ] Real page content, screenshots, and colors drive the film.
-- [ ] Five scenes produce exactly 24 seconds.
-- [ ] `video.mp4` is 1920x1080, H.264, with audio.
-- [ ] `poster.png` is 1920x1080.
-- [ ] `caption.txt` is short, plain text, and site-specific.
-- [ ] Browser preview and all three downloads work.
-- [ ] Unit, integration, browser, and public-site checks pass.
-- [ ] The workflow runs independently on the deployed URL.
-- [ ] `NOTES.md` and Git history are complete.
+- [x] Frontend uses Vue 3 and Vite.
+- [x] Backend uses Python and serves the compiled frontend.
+- [x] Backend and frontend changes have separate Git commits.
+- [x] Public URL validation blocks internal addresses.
+- [x] Real page content, screenshots, and colors drive the film.
+- [x] Five scenes produce exactly 24 seconds.
+- [x] `video.mp4` is 1920x1080, H.264, with audio.
+- [x] `poster.png` is 1920x1080.
+- [x] `caption.txt` is short, plain text, and site-specific.
+- [x] Browser preview and all three downloads work.
+- [x] Unit, integration, browser, and public-site checks pass.
+- [x] The workflow runs independently on the deployed URL.
+- [x] `NOTES.md` and Git history are complete.
+
+## 11. Final Implementation Outcome
+
+The delivered system follows this plan with two deployment-driven changes:
+
+- Railway replaced Fly.io as the live host after Fly.io placed the account
+  behind a manual high-risk review. The repository retains `fly.toml` as a
+  portable fallback and adds `railway.json` for the active deployment.
+- The Railway workspace is capped at 1GB memory. Chromium rendering is
+  therefore split into 120-frame browser lifetimes inside an isolated process
+  group, and FFmpeg runs after that process group has been reaped. Peak
+  observed memory is 515.6MB.
+
+The live application is available at
+<https://launch-film-studio-production.up.railway.app>. Detailed evidence from
+unit tests, fixture renders, browser acceptance, a public-site render, and the
+final deployed acceptance is recorded in `NOTES.md`.

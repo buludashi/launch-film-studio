@@ -85,3 +85,20 @@ cd backend
 | `FFPROBE_BINARY` | `ffprobe` | ffprobe executable |
 
 `ALLOW_PRIVATE_URLS` must remain `false` in deployment.
+
+## Deployment
+
+The production service is deployed as one Docker container on Railway with a
+persistent volume mounted at `/data`.
+
+```bash
+railway up --service launch-film-studio
+```
+
+The repository's `railway.json` selects the root `Dockerfile`. The container
+listens on `PORT` (Railway injects it, with 8080 as the local default), stores
+jobs at `/data/jobs`, and serves both the API and compiled Vue application
+from one HTTPS origin.
+
+Production URL:
+<https://launch-film-studio-production.up.railway.app>
