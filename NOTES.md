@@ -157,6 +157,21 @@ enabled:
 - opening/product/benefit/close scenes used real Basecamp copy and screenshots
 - the output passed timing, codec, audio, black-frame, and silence checks
 
+### Baidu homepage compatibility check
+
+The real `https://www.baidu.com/` homepage was also tested because it is a
+sparse, interactive search homepage with no visible semantic H1/H2/H3
+headings. After the capture fallback described below, both local and deployed
+generation completed successfully:
+
+- local generation: 28.95s
+- final deployed generation: **70.67s**
+- video: 1920x1080, 24s, H.264/yuv420p with AAC audio
+- caption: site-specific Chinese copy using Baidu's real meta description
+- poster and all three downloads: HTTP 200
+- browser console errors and bad responses: 0
+- no black frames or silent gaps detected
+
 ### Final deployed acceptance
 
 The final Chinese-interface Railway deployment was tested from a fresh Chrome
@@ -205,12 +220,17 @@ context after deploying commit `241921c`:
    validation, retry, result, and recent-job states were localized to
    Simplified Chinese. Site-derived video content and captions continue to
    follow the submitted website's language.
+7. **Heading-free homepage support.** Baidu's homepage exposes no visible
+   semantic headings, causing an `IndexError` during hero screenshot metadata
+   creation. The capture fallback now uses the document title when no heading
+   exists, the sparse-page planner uses clean meta-description sentences
+   instead of navigation text, and Chinese fallback scene labels are used.
 
 ## Time
 
 Active assistant implementation and verification time was approximately
-**60 minutes**, from the first development-plan commit at 17:00 to the
-successful Chinese-interface deployed acceptance around 18:00 China Standard Time. This
+**70 minutes**, from the first development-plan commit at 17:00 to the
+successful deployed Baidu acceptance around 18:10 China Standard Time. This
 excludes time spent by the candidate completing external account
 authentication and verification.
 
