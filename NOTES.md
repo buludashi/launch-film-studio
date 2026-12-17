@@ -159,20 +159,22 @@ enabled:
 
 ### Final deployed acceptance
 
-The final Railway deployment was tested from a fresh Chrome context after
-deploying commit `809d517`:
+The final Chinese-interface Railway deployment was tested from a fresh Chrome
+context after deploying commit `241921c`:
 
 - URL: <https://launch-film-studio-production.up.railway.app>
 - input site: <https://basecamp.com/>
 - remote end-to-end time from browser submission to usable preview/downloads:
-  **76.04s**, well under ten minutes
+  **73.40s**, well under ten minutes
 - video metadata read by Chrome: 1920x1080, 24s
 - poster natural size: 1920x1080
 - caption and all three download responses: HTTP 200 with attachment headers
+- result heading displayed in Chinese: **按下播放。然后发布。**
 - browser console errors: 0
 - bad HTTP responses: 0
-- deployed `video.mp4` was downloaded again and independently checked with
-  `ffprobe`: H.264, `yuv420p`, 1920x1080, AAC audio, 24.000s, 5,250,620 bytes
+- deployed `video.mp4` was independently checked with `ffprobe`: H.264,
+  `yuv420p`, 1920x1080, AAC audio, 24.000s; the localized run produced
+  5,235,426 bytes
 - deployed video `blackdetect` and `silencedetect`: no detected issues
 - Railway metrics during the successful render: maximum memory **515.6MB** of
   the 1,024MB quota; maximum CPU 1.51 of 2 vCPU; idle memory about 72MB
@@ -199,12 +201,16 @@ deploying commit `809d517`:
 5. **Railway volume permissions.** Railway mounts volumes as root; the
    container now runs in the platform container context with write access to
    `/data/jobs`.
+6. **Chinese product interface.** The entire studio UI, stage timeline,
+   validation, retry, result, and recent-job states were localized to
+   Simplified Chinese. Site-derived video content and captions continue to
+   follow the submitted website's language.
 
 ## Time
 
 Active assistant implementation and verification time was approximately
-**55 minutes**, from the first development-plan commit at 17:00 to the
-successful deployed acceptance around 17:52 China Standard Time. This
+**60 minutes**, from the first development-plan commit at 17:00 to the
+successful Chinese-interface deployed acceptance around 18:00 China Standard Time. This
 excludes time spent by the candidate completing external account
 authentication and verification.
 
