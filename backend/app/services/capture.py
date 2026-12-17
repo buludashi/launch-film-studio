@@ -301,6 +301,8 @@ async def _prepare_page(
         raise CaptureError(f"无法打开网站：{exc.message}") from exc
 
     await page.wait_for_timeout(1000 if minimal else (1100 if lightweight else 800))
+    if minimal:
+        return
     if not lightweight:
         try:
             await page.wait_for_load_state("networkidle", timeout=3500)
@@ -349,6 +351,8 @@ async def _capture_visuals(
     page: Page,
     directory: Path,
     extracted: dict[str, Any],
+    *,
+    hero_only: bool = False,
 ) -> list[dict[str, Any]]:
     visuals: list[dict[str, Any]] = []
 
@@ -363,6 +367,17 @@ async def _capture_visuals(
             "scroll_y": 0,
         }
     )
+    if hero_only:
+        visuals.append(
+            {
+                "id": "section-1",
+                "file": "hero.jpg",
+                "heading": "",
+                "label": "Homepage",
+                "scroll_y": 0,
+            }
+        )
+        return visuals
 
     page_height = int(
         await page.evaluate(
@@ -471,6 +486,9 @@ async def capture_website(
         if settings.capture_lightweight or force_lightweight
         else ["normal", "lightweight", "minimal"]
     )
+    forced_mode = os.getenv("CAPTURE_FORCE_MODE", "").strip().lower()
+    if forced_mode in {"normal", "lightweight", "minimal"}:
+        modes = [forced_mode]  # type: ignore[list-item]
     last_error: CaptureError | None = None
     for index, mode in enumerate(modes):
         try:
@@ -604,6 +622,7 @@ async def _capture_attempt(
                 color_scheme="light",
                 reduced_motion="reduce",
                 ignore_https_errors=True,
+                java_script_enabled=not minimal,
                 service_workers="block",
                 user_agent=(
                     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -638,6 +657,7 @@ async def _capture_attempt(
                 requested_url=requested_url,
                 final_url=final_url,
                 settings=settings,
+                hero_only=minimal,
             )
     except UrlSafetyError as exc:
         raise CaptureError(str(exc), retryable=False) from exc
@@ -673,10 +693,16 @@ async def _persist_loaded_page(
     requested_url: str,
     final_url: str,
     settings: Settings,
+    hero_only: bool = False,
 ) -> CaptureArtifacts:
     """Persist a loaded page; shared by the HTTP capture and local fixtures."""
     extracted = await page.evaluate(_page_extraction_script(settings.max_body_text))
-    visuals = await _capture_visuals(page, output_dir, extracted)
+    visuals = await _capture_visuals(
+        page,
+        output_dir,
+        extracted,
+        hero_only=hero_only,
+    )
     data = {
         "requested_url": requested_url,
         "url": final_url,
