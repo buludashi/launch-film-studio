@@ -15,7 +15,7 @@ class JobRecord(BaseModel):
     status: str = "queued"
     stage: str = "queued"
     progress: int = 0
-    message: str = "Waiting to start"
+    message: str = "等待开始"
     error: str | None = None
     created_at: str
     updated_at: str

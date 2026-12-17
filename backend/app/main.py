@@ -117,9 +117,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             job = store.get(job_id)
         except ValueError as exc:
-            raise HTTPException(status_code=404, detail="Job not found.") from exc
+            raise HTTPException(status_code=404, detail="任务不存在。") from exc
         if job is None:
-            raise HTTPException(status_code=404, detail="Job not found.")
+            raise HTTPException(status_code=404, detail="任务不存在。")
         return JobResponse.model_validate(job.model_dump())
 
     @app.get("/api/jobs/{job_id}/files/{filename}")
@@ -132,9 +132,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             job = store.get(job_id)
             path = job_output_path(store.job_dir(job_id), filename)
         except ValueError as exc:
-            raise HTTPException(status_code=404, detail="File not found.") from exc
+            raise HTTPException(status_code=404, detail="文件不存在。") from exc
         if job is None or job.status != "succeeded" or not path.exists():
-            raise HTTPException(status_code=404, detail="File not found.")
+            raise HTTPException(status_code=404, detail="文件不存在。")
 
         media_type = MEDIA_TYPES[filename]
         if download:
@@ -158,7 +158,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         @app.get("/{full_path:path}", include_in_schema=False)
         async def serve_frontend(full_path: str) -> FileResponse:
             if full_path.startswith(("api/", "health")):
-                raise HTTPException(status_code=404, detail="Not found.")
+                raise HTTPException(status_code=404, detail="未找到。")
             candidate = (runtime.frontend_dist / full_path).resolve()
             root = runtime.frontend_dist.resolve()
             if (
@@ -169,7 +169,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return FileResponse(candidate)
             index_path = runtime.frontend_dist / "index.html"
             if not index_path.exists():
-                raise HTTPException(status_code=404, detail="Frontend not built.")
+                raise HTTPException(status_code=404, detail="前端尚未构建。")
             return FileResponse(index_path)
 
     return app

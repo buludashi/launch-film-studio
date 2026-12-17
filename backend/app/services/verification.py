@@ -30,17 +30,17 @@ async def _probe(path: Path, settings: Settings) -> dict[str, Any]:
     stdout, stderr = await process.communicate()
     if process.returncode != 0:
         detail = stderr.decode("utf-8", errors="replace")[-800:]
-        raise VerificationError(f"ffprobe could not inspect the video: {detail}")
+        raise VerificationError(f"ffprobe 无法检查视频：{detail}")
     try:
         return json.loads(stdout.decode("utf-8"))
     except json.JSONDecodeError as exc:
-        raise VerificationError("ffprobe returned invalid JSON.") from exc
+        raise VerificationError("ffprobe 返回了无效的 JSON。") from exc
 
 
 def _png_dimensions(path: Path) -> tuple[int, int]:
     header = path.read_bytes()[:24]
     if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n":
-        raise VerificationError("poster.png is not a valid PNG file.")
+        raise VerificationError("poster.png 不是有效的 PNG 文件。")
     width, height = struct.unpack(">II", header[16:24])
     return int(width), int(height)
 
@@ -57,45 +57,45 @@ async def verify_outputs(
         (caption_path, "caption.txt"),
     ):
         if not path.exists() or path.stat().st_size < 20:
-            raise VerificationError(f"{label} was not created.")
+            raise VerificationError(f"{label} 未成功生成。")
 
     probe = await _probe(video_path, settings)
     streams = probe.get("streams") or []
     video_streams = [stream for stream in streams if stream.get("codec_type") == "video"]
     audio_streams = [stream for stream in streams if stream.get("codec_type") == "audio"]
     if not video_streams:
-        raise VerificationError("video.mp4 has no video stream.")
+        raise VerificationError("video.mp4 缺少视频流。")
     if not audio_streams:
-        raise VerificationError("video.mp4 has no audio stream.")
+        raise VerificationError("video.mp4 缺少音轨。")
 
     video = video_streams[0]
     if video.get("codec_name") != "h264":
         raise VerificationError(
-            f"video.mp4 uses {video.get('codec_name')}; H.264 is required."
+            f"video.mp4 使用 {video.get('codec_name')} 编码，要求使用 H.264。"
         )
     if int(video.get("width") or 0) != 1920 or int(video.get("height") or 0) != 1080:
-        raise VerificationError("video.mp4 must be exactly 1920x1080.")
+        raise VerificationError("video.mp4 必须为 1920×1080。")
     if video.get("pix_fmt") != "yuv420p":
-        raise VerificationError("video.mp4 must use a widely compatible 4:2:0 pixel format.")
+        raise VerificationError("video.mp4 必须使用兼容性良好的 4:2:0 像素格式。")
 
     try:
         duration = float((probe.get("format") or {}).get("duration") or 0)
     except (TypeError, ValueError) as exc:
-        raise VerificationError("video.mp4 has no readable duration.") from exc
+        raise VerificationError("无法读取 video.mp4 的时长。") from exc
     if not 20.0 <= duration <= 30.0:
         raise VerificationError(
-            f"video.mp4 is {duration:.2f} seconds; it must be 20–30 seconds."
+            f"video.mp4 时长为 {duration:.2f} 秒，要求为 20–30 秒。"
         )
 
     poster_width, poster_height = _png_dimensions(poster_path)
     if (poster_width, poster_height) != (1920, 1080):
-        raise VerificationError("poster.png must be exactly 1920x1080.")
+        raise VerificationError("poster.png 必须为 1920×1080。")
 
     caption = caption_path.read_text(encoding="utf-8").strip()
     if len(caption) < 20:
-        raise VerificationError("caption.txt is unexpectedly short.")
+        raise VerificationError("caption.txt 内容过短。")
     if len(caption) > 1200:
-        raise VerificationError("caption.txt is too long for a short social post.")
+        raise VerificationError("caption.txt 超过社交媒体短文案的长度限制。")
 
     return {
         "video": {

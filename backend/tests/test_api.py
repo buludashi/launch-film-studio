@@ -29,7 +29,7 @@ def test_health_and_validation(tmp_path: Path) -> None:
 
         blocked = client.post("/api/jobs", json={"url": "http://127.0.0.1:8000"})
         assert blocked.status_code == 400
-        assert "private" in blocked.json()["detail"].lower()
+        assert "私有网络" in blocked.json()["detail"]
 
         jobs = client.get("/api/jobs")
         assert jobs.status_code == 200

@@ -82,8 +82,8 @@ class JobStore:
                     job.id,
                     status="failed",
                     stage="failed",
-                    message="Generation was interrupted by a server restart",
-                    error="The service restarted before this job completed. Please try again.",
+                    message="生成任务因服务器重启而中断",
+                    error="服务在任务完成前发生重启，请重新尝试。",
                 )
 
     def _write(self, job: JobRecord) -> None:

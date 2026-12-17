@@ -61,7 +61,7 @@ def _build_scene_html(
         if visual_id and path.exists() and visual_id not in assets:
             assets[visual_id] = _data_uri(path)
     if "hero" not in assets:
-        raise RenderError("The hero screenshot is missing from the capture.")
+        raise RenderError("采集结果缺少首屏截图。")
 
     template_path = (
         Path(__file__).resolve().parents[1] / "templates" / "video.html"
@@ -140,7 +140,7 @@ async def _audit_layout(page: Any) -> None:
     )
     if layout_issues:
         raise RenderError(
-            "The scene layout did not fit safely: "
+            "场景版面超出安全范围："
             + "; ".join(layout_issues[:4])
         )
 
@@ -192,7 +192,7 @@ async def _render_browser_chunk(
                     await _notify(
                         progress,
                         (frame + 1) / total_frames * 0.94,
-                        f"Rendering frame {frame + 1} of {total_frames}",
+                        f"正在渲染第 {frame + 1} 帧，共 {total_frames} 帧",
                     )
 
             if render_poster:
@@ -207,7 +207,7 @@ async def _render_browser_chunk(
                     caret="hide",
                 )
     except PlaywrightError as exc:
-        raise RenderError(f"Browser frame rendering failed: {exc.message}") from exc
+        raise RenderError(f"浏览器逐帧渲染失败：{exc.message}") from exc
     finally:
         if context is not None:
             with contextlib.suppress(PlaywrightError):
@@ -334,9 +334,9 @@ async def _encode_video(
     _, stderr = await process.communicate()
     if process.returncode != 0:
         detail = stderr.decode("utf-8", errors="replace")[-1400:]
-        detail = detail or "process terminated without stderr"
+        detail = detail or "进程没有输出错误信息便已终止"
         raise RenderError(
-            f"FFmpeg encoding failed (exit {process.returncode}): {detail}"
+            f"FFmpeg 编码失败（退出码 {process.returncode}）：{detail}"
         )
 
 
@@ -367,7 +367,7 @@ async def _run_frame_worker(
                 await _notify(
                     progress,
                     float(event.get("fraction") or 0),
-                    str(event.get("message") or "Rendering frames"),
+                    str(event.get("message") or "正在渲染画面"),
                 )
 
     async def read_stderr() -> bytes:
@@ -386,8 +386,8 @@ async def _run_frame_worker(
 
     if returncode != 0:
         detail = stderr.decode("utf-8", errors="replace")[-1600:]
-        detail = detail or "frame worker exited without an error message"
-        raise RenderError(f"Browser frame worker failed: {detail}")
+        detail = detail or "渲染进程未输出错误信息便已退出"
+        raise RenderError(f"浏览器渲染进程失败：{detail}")
 
 
 async def render_video(
@@ -400,7 +400,7 @@ async def render_video(
     capture_dir = job_dir / "capture"
     music_path = settings.music_dir / str(plan.get("music") or "")
     if not music_path.exists():
-        raise RenderError(f"The selected music track is missing: {music_path.name}")
+        raise RenderError(f"所选背景音乐缺失：{music_path.name}")
 
     frames_dir = job_dir / "frames"
     poster_path = job_dir / "poster.png"
@@ -412,10 +412,10 @@ async def render_video(
     )
     video_path = job_dir / "video.mp4"
     try:
-        await _notify(progress, 0.01, "Rendering 1080p scenes in bounded chunks")
+        await _notify(progress, 0.01, "正在分块渲染 1080p 场景")
         await _run_frame_worker(job_dir, progress)
         request_path.unlink(missing_ok=True)
-        await _notify(progress, 0.96, "Encoding 1080p video with music")
+        await _notify(progress, 0.96, "正在合成 1080p 视频与音乐")
         try:
             await _encode_video(frames_dir, music_path, video_path, plan, settings)
         finally:
@@ -462,5 +462,5 @@ if __name__ == "__main__":
             print(str(exc), file=sys.stderr)
             raise SystemExit(2) from exc
     else:
-        print("Usage: python -m app.services.renderer --frame-worker JOB_DIR")
+        print("用法：python -m app.services.renderer --frame-worker JOB_DIR")
         raise SystemExit(64)

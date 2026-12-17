@@ -55,8 +55,8 @@ class JobWorker:
                         job_id,
                         status="failed",
                         stage="failed",
-                        message="Generation failed unexpectedly",
-                        error="The film could not be generated. Please try again.",
+                        message="生成过程中发生意外错误",
+                        error="无法生成发布片，请重试。",
                     )
                 except KeyError:
                     pass
@@ -93,7 +93,7 @@ class JobWorker:
                 job_id,
                 stage="capturing",
                 progress=10,
-                message="Opening the site and collecting its story",
+                message="正在打开网站并收集内容",
             )
             captured = await capture_website(
                 job.url,
@@ -102,14 +102,14 @@ class JobWorker:
             )
             if not captured.data.get("title") and not captured.data.get("headings"):
                 raise CaptureError(
-                    "The page loaded but did not expose readable product content."
+                    "页面已加载，但没有提取到可读的产品内容。"
                 )
 
             await self._progress(
                 job_id,
                 stage="planning",
                 progress=28,
-                message="Turning the site into a five-scene story",
+                message="正在把网站编排成五幕故事",
             )
             plan = plan_from_capture(captured.data)
             caption = caption_from_plan(plan)
@@ -137,7 +137,7 @@ class JobWorker:
                 job_id,
                 stage="rendering",
                 progress=42,
-                message="Directing the 1080p launch film",
+                message="正在制作 1080p 发布片",
             )
             rendered = await render_video(
                 plan,
@@ -150,7 +150,7 @@ class JobWorker:
                 job_id,
                 stage="verifying",
                 progress=94,
-                message="Checking the video, poster, and caption",
+                message="正在检查视频、海报与文案",
             )
             verification = await verify_outputs(
                 rendered["video"],
@@ -176,7 +176,7 @@ class JobWorker:
                 status="succeeded",
                 stage="complete",
                 progress=100,
-                message="Your launch film is ready",
+                message="发布片已生成完成",
                 error=None,
                 outputs=outputs,
                 result=result,
@@ -187,7 +187,7 @@ class JobWorker:
                 job_id,
                 status="failed",
                 stage="failed",
-                message="Generation could not be completed",
+                message="生成未能完成",
                 error=str(exc),
             )
         except Exception:
@@ -196,8 +196,8 @@ class JobWorker:
                 job_id,
                 status="failed",
                 stage="failed",
-                message="Generation could not be completed",
-                error="An unexpected error interrupted generation. Please try again.",
+                message="生成未能完成",
+                error="生成过程中发生意外错误，请重试。",
             )
 
 

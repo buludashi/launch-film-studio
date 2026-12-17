@@ -134,7 +134,7 @@ async def run_e2e(*, artifacts_dir: Path, keep_jobs: bool) -> dict:
             )
 
             await page.goto(base_url, wait_until="networkidle")
-            await page.get_by_role("heading", name="Your website").wait_for()
+            await page.get_by_role("heading", name="把你的网站").wait_for()
             idle_metrics = await page.evaluate(
                 """() => ({
                   title: document.title,
@@ -150,12 +150,12 @@ async def run_e2e(*, artifacts_dir: Path, keep_jobs: bool) -> dict:
             )
 
             await page.locator("#site-url").fill(fixture_url)
-            await page.get_by_role("button", name="Generate film").click()
-            await page.get_by_text("NOW GENERATING").wait_for(timeout=20_000)
+            await page.get_by_role("button", name="生成发布片").click()
+            await page.get_by_text("正在生成").wait_for(timeout=20_000)
             await page.screenshot(path=str(artifacts_dir / "ui-generating.png"))
 
             await page.locator("#screening-result").wait_for(timeout=180_000)
-            await page.get_by_text("FILM READY / TAKE 01").wait_for()
+            await page.get_by_text("成片就绪").wait_for()
             result_metrics = await page.evaluate(
                 """async () => {
                   const video = document.querySelector('video');
@@ -242,7 +242,7 @@ async def run_e2e(*, artifacts_dir: Path, keep_jobs: bool) -> dict:
             "health_ok": health.get("status") == "ok"
             and health.get("ffmpeg") is True
             and health.get("ffprobe") is True,
-            "title_ok": idle_metrics["title"] == "Launch Film Studio",
+            "title_ok": idle_metrics["title"] == "发布片工作室",
             "font_loaded": idle_metrics["fontLoaded"] is True,
             "desktop_no_overflow": idle_metrics["scrollWidth"]
             <= idle_metrics["width"] + 1,

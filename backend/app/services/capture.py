@@ -272,10 +272,10 @@ async def _prepare_page(
         await page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
     except PlaywrightTimeoutError as exc:
         raise CaptureError(
-            "The site took too long to load. Check that it is publicly reachable and try again."
+            "网站加载时间过长，请确认它可以公开访问后重试。"
         ) from exc
     except PlaywrightError as exc:
-        raise CaptureError(f"The site could not be opened: {exc.message}") from exc
+        raise CaptureError(f"无法打开网站：{exc.message}") from exc
 
     await page.wait_for_timeout(800)
     try:
@@ -469,7 +469,7 @@ async def capture_website(
     except CaptureError:
         raise
     except PlaywrightError as exc:
-        raise CaptureError(f"Browser capture failed: {exc.message}") from exc
+        raise CaptureError(f"浏览器采集失败：{exc.message}") from exc
     finally:
         if context is not None:
             with contextlib.suppress(PlaywrightError):

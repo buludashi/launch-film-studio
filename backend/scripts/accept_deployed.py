@@ -61,11 +61,11 @@ async def run(base_url: str, site_url: str, artifacts: Path, proxy: str | None) 
         await page.goto(base_url, wait_until="networkidle", timeout=45_000)
         await page.locator("#site-url").wait_for()
         await page.locator("#site-url").fill(site_url)
-        await page.get_by_role("button", name="Generate film").click()
-        await page.get_by_text("NOW GENERATING").wait_for(timeout=30_000)
+        await page.get_by_role("button", name="生成发布片").click()
+        await page.get_by_text("正在生成").wait_for(timeout=30_000)
         await page.screenshot(path=str(artifacts / "generating.png"))
         await page.locator("#screening-result").wait_for(timeout=600_000)
-        await page.get_by_text("FILM READY / TAKE 01").wait_for()
+        await page.get_by_text("成片就绪").wait_for()
 
         metrics = await page.evaluate(
             """async () => {
