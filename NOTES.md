@@ -6,8 +6,8 @@
   <https://launch-film-studio-production.up.railway.app>
 - Source and commit history:
   <https://github.com/buludashi/launch-film-studio>
-- No login is required. Open the deployed URL, enter a public website URL, and
-  select **Generate film**.
+- No login is required. The interface is in Simplified Chinese: open the
+  deployed URL, enter a public website URL, and select **生成发布片**.
 - The deployed workflow, generated artifacts, and recent-job history remain
   available independently of the development computer.
 
