@@ -173,7 +173,44 @@ def test_homepage_without_semantic_headings_still_builds_a_chinese_plan() -> Non
         "为下一步而生",
     ]
     assert "新闻 hao123" not in plan["scenes"][2]["body"]
-    assert "百度超过千亿" in plan["scenes"][2]["body"]
+    assert "全球领先" in plan["scenes"][2]["body"]
+    assert "百度超过千亿" in plan["scenes"][3]["body"]
+
+
+def test_taobao_like_page_ignores_generic_logo_alt_and_uses_clean_tagline() -> None:
+    capture = {
+        "url": "https://www.taobao.com/",
+        "title": "淘宝",
+        "logo_alt": "logo",
+        "description": (
+            "淘宝网 - 亚洲较大的网上交易平台，提供各类服饰、美容、家居、数码、"
+            "话费/点卡充值… 数亿优质商品，同时提供担保交易等安全交易保障服务。"
+        ),
+        "headings": [{"level": 1, "text": "淘宝网", "y": 112}],
+        "sections": [],
+        "ctas": [
+            {"text": "搜索", "href": ""},
+            {"text": "注册", "href": "https://reg.taobao.com/member/new_register.jhtml"},
+        ],
+        "body_text": "搜索 1 2 3 4 5 注册 开店 立即登录",
+        "visual": {},
+        "visuals": [
+            {"id": "hero", "file": "hero.jpg", "heading": "淘宝网", "label": "Homepage"}
+        ],
+    }
+
+    plan = plan_from_capture(capture)
+
+    assert plan["product"]["name"] == "淘宝"
+    assert plan["product"]["tagline"] == "淘宝网 - 亚洲较大的网上交易平台"
+    assert plan["cta"]["label"] == "注册"
+    assert "搜索 1 2 3" not in plan["scenes"][2]["body"]
+    assert [scene["title"] for scene in plan["scenes"][2:4]] == [
+        "产品亮点",
+        "安心保障",
+    ]
+    assert "服饰、美容" in plan["scenes"][2]["body"]
+    assert "担保交易" in plan["scenes"][3]["body"]
 
 
 def test_fixture_json_is_valid_and_contains_required_sections() -> None:

@@ -243,7 +243,20 @@ def _select_product_name(
         _strip_title_suffix(capture.get("title") or ""),
         _strip_title_suffix(capture.get("og_title") or ""),
     ]
-    generic = {"home", "homepage", "welcome", "index", "untitled", "网站首页"}
+    generic = {
+        "home",
+        "homepage",
+        "welcome",
+        "index",
+        "untitled",
+        "logo",
+        "brand logo",
+        "site logo",
+        "logo image",
+        "网站首页",
+        "标志",
+        "图标",
+    }
     for candidate in candidates:
         cleaned = _clean(candidate, 56)
         if (
@@ -289,6 +302,12 @@ def _choose_tagline(
 
     sentences = _split_sentences(description)
     if sentences:
+        if _looks_chinese(description):
+            cleaned = _clean(description)
+            for separator in ("，", "。", "！", "？", "；"):
+                clause = cleaned.split(separator, 1)[0].strip(" -–—")
+                if 8 <= len(clause) <= 72:
+                    return clause
         return _trim_sentence(sentences[0], 105)
     og_title = _clean(capture.get("og_title"), 105)
     if og_title and og_title.casefold() != product_name.casefold():
@@ -332,6 +351,9 @@ def _benefit_candidates(
     candidates = [
         Benefit(heading=item["heading"], body=item["body"]) for item in selected
     ]
+    chinese_fallback = _looks_chinese(
+        " ".join([product_name, tagline, description])
+    )
 
     for heading in _select_headings(capture)[1:]:
         key = _heading_key(heading)
@@ -357,6 +379,36 @@ def _benefit_candidates(
         or capture.get("body_text")
         or ""
     )
+    if not candidates and chinese_fallback and len(sentences) <= 1:
+        clauses = [
+            _trim_sentence(_clean(clause), 150)
+            for clause in re.split(r"[，；]", description)
+        ]
+        clause_benefits: list[Benefit] = []
+        for clause in clauses:
+            if (
+                len(clause) < 18
+                or clause.casefold() == description.casefold()
+                or clause.casefold() == tagline.casefold()
+                or tagline.casefold() in clause.casefold()
+                or any(
+                    clause.casefold() == item.body.casefold()
+                    for item in clause_benefits
+                )
+            ):
+                continue
+            heading = (
+                "安心保障"
+                if any(
+                    word in clause
+                    for word in ("保障", "安全", "退货", "服务", "承诺")
+                )
+                else "产品亮点"
+            )
+            clause_benefits.append(Benefit(heading=heading, body=clause))
+            if len(clause_benefits) == 2:
+                return clause_benefits
+
     for sentence in sentences:
         cleaned = _trim_sentence(sentence, 150)
         if (
@@ -366,14 +418,16 @@ def _benefit_candidates(
             or any(cleaned.casefold() == item.body.casefold() for item in candidates)
         ):
             continue
-        candidates.append(Benefit(heading=product_name, body=cleaned))
+        sentence_heading = (
+            product_name
+            if not candidates
+            else ("为下一步而生" if chinese_fallback else "Made for your next step")
+        )
+        candidates.append(Benefit(heading=sentence_heading, body=cleaned))
         if len(candidates) >= 2:
             break
 
     fallback_body = _trim_sentence(description or tagline, 170)
-    chinese_fallback = _looks_chinese(
-        " ".join([product_name, tagline, description])
-    )
     if len(candidates) == 1 and tagline and candidates[0].body != tagline:
         fallback_body = _trim_sentence(tagline, 170)
     while len(candidates) < 2:

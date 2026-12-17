@@ -30,6 +30,7 @@ async def run(url: str, output_dir: Path | None) -> dict:
         browser_executable=base.browser_executable,
         capture_timeout_ms=40000,
         max_body_text=18000,
+        capture_lightweight=base.capture_lightweight,
     )
     store = JobStore(jobs_dir)
     worker = JobWorker(store, settings)

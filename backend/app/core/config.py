@@ -27,6 +27,7 @@ class Settings:
     browser_executable: str | None
     capture_timeout_ms: int
     max_body_text: int
+    capture_lightweight: bool = False
 
 
 def find_browser_executable() -> str | None:
@@ -63,6 +64,7 @@ def load_settings() -> Settings:
         browser_executable=find_browser_executable(),
         capture_timeout_ms=int(os.getenv("CAPTURE_TIMEOUT_MS", "35000")),
         max_body_text=int(os.getenv("MAX_BODY_TEXT", "18000")),
+        capture_lightweight=_env_bool("CAPTURE_LIGHTWEIGHT", False),
     )
 
 

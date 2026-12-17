@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import json
 import re
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,10 @@ from app.services.planner import rank_benefit_sections
 
 class CaptureError(RuntimeError):
     """Raised when a website cannot be captured into usable evidence."""
+
+    def __init__(self, message: str, *, retryable: bool = True) -> None:
+        super().__init__(message)
+        self.retryable = retryable
 
 
 @dataclass
@@ -228,17 +233,24 @@ async def _install_request_guard(
     page: Page,
     *,
     allow_private: bool,
+    lightweight: bool,
 ) -> None:
-    if allow_private:
-        return
-
     host_cache: dict[str, bool] = {}
 
     async def guard(route: Route) -> None:
         request = route.request
+        if request.resource_type in {"media", "manifest"} or (
+            lightweight and request.resource_type == "font"
+        ):
+            await route.abort("blockedbyclient")
+            return
+
         url = request.url
         scheme = urlsplit(url).scheme.lower()
         if scheme in {"data", "blob", "about"}:
+            await route.continue_()
+            return
+        if allow_private and scheme in {"http", "https", "file"}:
             await route.continue_()
             return
         if scheme not in {"http", "https"}:
@@ -267,6 +279,8 @@ async def _prepare_page(
     page: Page,
     url: str,
     timeout_ms: int,
+    *,
+    lightweight: bool = False,
 ) -> None:
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
@@ -277,11 +291,17 @@ async def _prepare_page(
     except PlaywrightError as exc:
         raise CaptureError(f"无法打开网站：{exc.message}") from exc
 
-    await page.wait_for_timeout(800)
-    try:
-        await page.wait_for_load_state("networkidle", timeout=9000)
-    except PlaywrightTimeoutError:
-        pass
+    await page.wait_for_timeout(1100 if lightweight else 800)
+    if not lightweight:
+        try:
+            await page.wait_for_load_state("networkidle", timeout=3500)
+        except PlaywrightTimeoutError:
+            pass
+        except PlaywrightError as exc:
+            raise CaptureError(
+                f"页面在加载过程中崩溃，将切换到轻量采集模式：{exc.message}",
+                retryable=True,
+            ) from exc
 
     await page.add_style_tag(
         content="""
@@ -301,12 +321,12 @@ async def _prepare_page(
     page_height = await page.evaluate(
         "Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)"
     )
-    scroll_limit = min(int(page_height), 8000)
-    for position in range(0, scroll_limit, 850):
+    scroll_limit = min(int(page_height), 1800 if lightweight else 5000)
+    for position in range(0, scroll_limit, 700 if lightweight else 850):
         await page.evaluate("(y) => window.scrollTo(0, y)", position)
-        await page.wait_for_timeout(160)
+        await page.wait_for_timeout(100 if lightweight else 160)
     await page.evaluate("window.scrollTo(0, 0)")
-    await page.wait_for_timeout(650)
+    await page.wait_for_timeout(350 if lightweight else 650)
 
 
 async def _capture_visuals(
@@ -418,13 +438,65 @@ async def capture_website(
     url: str,
     output_dir: Path,
     settings: Settings,
+    *,
+    force_lightweight: bool = False,
+) -> CaptureArtifacts:
+    try:
+        validated_url = await validate_url(
+            url,
+            allow_private=settings.allow_private_urls,
+        )
+    except UrlSafetyError as exc:
+        raise CaptureError(str(exc), retryable=False) from exc
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if settings.capture_lightweight or force_lightweight:
+        return await _capture_attempt(
+            validated_url,
+            output_dir,
+            settings,
+            requested_url=url,
+            lightweight=True,
+        )
+
+    try:
+        return await _capture_attempt(
+            validated_url,
+            output_dir,
+            settings,
+            requested_url=url,
+            lightweight=False,
+        )
+    except CaptureError as first_error:
+        if not first_error.retryable:
+            raise
+        shutil.rmtree(output_dir, ignore_errors=True)
+        output_dir.mkdir(parents=True, exist_ok=True)
+        await asyncio.sleep(0.5)
+        try:
+            return await _capture_attempt(
+                validated_url,
+                output_dir,
+                settings,
+                requested_url=url,
+                lightweight=True,
+            )
+        except CaptureError as second_error:
+            raise CaptureError(
+                f"浏览器兼容模式采集仍失败：{second_error}",
+                retryable=False,
+            ) from first_error
+
+
+async def _capture_attempt(
+    validated_url: str,
+    output_dir: Path,
+    settings: Settings,
+    *,
+    requested_url: str,
+    lightweight: bool,
 ) -> CaptureArtifacts:
     output_dir.mkdir(parents=True, exist_ok=True)
-    validated_url = await validate_url(
-        url,
-        allow_private=settings.allow_private_urls,
-    )
-
     browser: Browser | None = None
     context: BrowserContext | None = None
     try:
@@ -432,9 +504,13 @@ async def capture_website(
             launch_options: dict[str, Any] = {
                 "headless": True,
                 "args": [
+                    "--disable-background-networking",
+                    "--disable-component-update",
                     "--disable-dev-shm-usage",
+                    "--disable-extensions",
                     "--disable-gpu",
                     "--hide-scrollbars",
+                    "--mute-audio",
                     "--no-sandbox",
                 ],
             }
@@ -447,6 +523,7 @@ async def capture_website(
                 color_scheme="light",
                 reduced_motion="reduce",
                 ignore_https_errors=True,
+                service_workers="block",
                 user_agent=(
                     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
                     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -459,8 +536,14 @@ async def capture_website(
             await _install_request_guard(
                 page,
                 allow_private=settings.allow_private_urls,
+                lightweight=lightweight,
             )
-            await _prepare_page(page, validated_url, settings.capture_timeout_ms)
+            await _prepare_page(
+                page,
+                validated_url,
+                settings.capture_timeout_ms,
+                lightweight=lightweight,
+            )
 
             final_url = await validate_url(
                 page.url,
@@ -469,16 +552,19 @@ async def capture_website(
             return await _persist_loaded_page(
                 page,
                 output_dir,
-                requested_url=url,
+                requested_url=requested_url,
                 final_url=final_url,
                 settings=settings,
             )
     except UrlSafetyError as exc:
-        raise CaptureError(str(exc)) from exc
+        raise CaptureError(str(exc), retryable=False) from exc
     except CaptureError:
         raise
     except PlaywrightError as exc:
-        raise CaptureError(f"浏览器采集失败：{exc.message}") from exc
+        raise CaptureError(
+            f"浏览器采集失败：{exc.message}",
+            retryable=True,
+        ) from exc
     finally:
         if context is not None:
             with contextlib.suppress(PlaywrightError):
