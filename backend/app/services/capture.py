@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import argparse
 import asyncio
 import contextlib
 import json
+import os
 import re
 import shutil
+import signal
+import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 from playwright.async_api import (
@@ -20,7 +24,7 @@ from playwright.async_api import (
     async_playwright,
 )
 
-from app.core.config import Settings
+from app.core.config import Settings, load_settings
 from app.core.urls import UrlSafetyError, validate_url
 from app.services.planner import rank_benefit_sections
 
@@ -40,6 +44,7 @@ class CaptureArtifacts:
 
 
 VIEWPORT = {"width": 1600, "height": 1000}
+CaptureMode = Literal["normal", "lightweight", "minimal"]
 
 
 def _clean_text(value: str | None, limit: int = 1000) -> str:
@@ -234,13 +239,16 @@ async def _install_request_guard(
     *,
     allow_private: bool,
     lightweight: bool,
+    minimal: bool = False,
 ) -> None:
     host_cache: dict[str, bool] = {}
 
     async def guard(route: Route) -> None:
         request = route.request
-        if request.resource_type in {"media", "manifest"} or (
-            lightweight and request.resource_type == "font"
+        if (
+            request.resource_type in {"media", "manifest"}
+            or ((lightweight or minimal) and request.resource_type == "font")
+            or (minimal and request.resource_type == "image")
         ):
             await route.abort("blockedbyclient")
             return
@@ -281,6 +289,7 @@ async def _prepare_page(
     timeout_ms: int,
     *,
     lightweight: bool = False,
+    minimal: bool = False,
 ) -> None:
     try:
         await page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
@@ -291,7 +300,7 @@ async def _prepare_page(
     except PlaywrightError as exc:
         raise CaptureError(f"无法打开网站：{exc.message}") from exc
 
-    await page.wait_for_timeout(1100 if lightweight else 800)
+    await page.wait_for_timeout(1000 if minimal else (1100 if lightweight else 800))
     if not lightweight:
         try:
             await page.wait_for_load_state("networkidle", timeout=3500)
@@ -321,12 +330,19 @@ async def _prepare_page(
     page_height = await page.evaluate(
         "Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)"
     )
-    scroll_limit = min(int(page_height), 1800 if lightweight else 5000)
-    for position in range(0, scroll_limit, 700 if lightweight else 850):
+    scroll_limit = min(
+        int(page_height),
+        700 if minimal else (1800 if lightweight else 5000),
+    )
+    for position in range(
+        0,
+        scroll_limit,
+        600 if minimal else (700 if lightweight else 850),
+    ):
         await page.evaluate("(y) => window.scrollTo(0, y)", position)
-        await page.wait_for_timeout(100 if lightweight else 160)
+        await page.wait_for_timeout(90 if minimal else (100 if lightweight else 160))
     await page.evaluate("window.scrollTo(0, 0)")
-    await page.wait_for_timeout(350 if lightweight else 650)
+    await page.wait_for_timeout(220 if minimal else (350 if lightweight else 650))
 
 
 async def _capture_visuals(
@@ -450,42 +466,105 @@ async def capture_website(
         raise CaptureError(str(exc), retryable=False) from exc
 
     output_dir.mkdir(parents=True, exist_ok=True)
-    if settings.capture_lightweight or force_lightweight:
-        return await _capture_attempt(
-            validated_url,
-            output_dir,
-            settings,
-            requested_url=url,
-            lightweight=True,
-        )
-
-    try:
-        return await _capture_attempt(
-            validated_url,
-            output_dir,
-            settings,
-            requested_url=url,
-            lightweight=False,
-        )
-    except CaptureError as first_error:
-        if not first_error.retryable:
-            raise
-        shutil.rmtree(output_dir, ignore_errors=True)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        await asyncio.sleep(0.5)
+    modes: list[CaptureMode] = (
+        ["lightweight", "minimal"]
+        if settings.capture_lightweight or force_lightweight
+        else ["normal", "lightweight", "minimal"]
+    )
+    last_error: CaptureError | None = None
+    for index, mode in enumerate(modes):
         try:
-            return await _capture_attempt(
+            return await _run_attempt_process(
                 validated_url,
                 output_dir,
                 settings,
                 requested_url=url,
-                lightweight=True,
+                mode=mode,
             )
-        except CaptureError as second_error:
+        except CaptureError as exc:
+            last_error = exc
+            if not exc.retryable or index == len(modes) - 1:
+                if mode != "normal":
+                    raise CaptureError(
+                        f"已自动切换兼容采集模式，但仍无法打开该网站：{exc}",
+                        retryable=False,
+                    ) from exc
+                raise
+            shutil.rmtree(output_dir, ignore_errors=True)
+            output_dir.mkdir(parents=True, exist_ok=True)
+            await asyncio.sleep(0.5)
+    assert last_error is not None
+    raise last_error
+
+
+async def _run_attempt_process(
+    validated_url: str,
+    output_dir: Path,
+    settings: Settings,
+    *,
+    requested_url: str,
+    mode: CaptureMode,
+) -> CaptureArtifacts:
+    """Run one browser attempt in its own process group for clean memory release."""
+    env = os.environ.copy()
+    env["ALLOW_PRIVATE_URLS"] = (
+        "true" if settings.allow_private_urls else "false"
+    )
+    env["CAPTURE_TIMEOUT_MS"] = str(settings.capture_timeout_ms)
+    env["MAX_BODY_TEXT"] = str(settings.max_body_text)
+    if settings.browser_executable:
+        env["CHROME_EXECUTABLE"] = settings.browser_executable
+    else:
+        env.pop("CHROME_EXECUTABLE", None)
+
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "app.services.capture",
+        "--attempt",
+        validated_url,
+        str(output_dir),
+        "--requested-url",
+        requested_url,
+        "--mode",
+        mode,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=env,
+        start_new_session=os.name == "posix",
+    )
+    try:
+        _, stderr = await process.communicate()
+    finally:
+        if os.name == "posix":
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(process.pid, signal.SIGKILL)
+
+    if process.returncode == 0:
+        capture_path = output_dir / "capture.json"
+        if not capture_path.exists():
             raise CaptureError(
-                f"浏览器兼容模式采集仍失败：{second_error}",
+                "采集进程已结束，但没有生成采集结果。",
                 retryable=False,
-            ) from first_error
+            )
+        data = json.loads(capture_path.read_text(encoding="utf-8"))
+        return CaptureArtifacts(data=data, directory=output_dir)
+
+    detail = stderr.decode("utf-8", errors="replace")
+    error_message = f"浏览器采集进程异常退出（退出码 {process.returncode}）"
+    retryable = process.returncode == 2
+    for line in reversed(detail.splitlines()):
+        if line.startswith("CAPTURE_ERROR "):
+            payload = json.loads(line.removeprefix("CAPTURE_ERROR "))
+            error_message = str(payload.get("message") or error_message)
+            retryable = bool(payload.get("retryable", retryable))
+            break
+        if line.startswith("CAPTURE_INTERNAL_ERROR "):
+            payload = json.loads(line.removeprefix("CAPTURE_INTERNAL_ERROR "))
+            error_message = f"浏览器采集内部错误：{payload.get('message', '未知错误')}"
+            retryable = False
+            break
+    raise CaptureError(error_message, retryable=retryable)
 
 
 async def _capture_attempt(
@@ -494,11 +573,13 @@ async def _capture_attempt(
     settings: Settings,
     *,
     requested_url: str,
-    lightweight: bool,
+    mode: CaptureMode,
 ) -> CaptureArtifacts:
     output_dir.mkdir(parents=True, exist_ok=True)
     browser: Browser | None = None
     context: BrowserContext | None = None
+    lightweight = mode != "normal"
+    minimal = mode == "minimal"
     try:
         async with async_playwright() as playwright:
             launch_options: dict[str, Any] = {
@@ -537,12 +618,14 @@ async def _capture_attempt(
                 page,
                 allow_private=settings.allow_private_urls,
                 lightweight=lightweight,
+                minimal=minimal,
             )
             await _prepare_page(
                 page,
                 validated_url,
                 settings.capture_timeout_ms,
                 lightweight=lightweight,
+                minimal=minimal,
             )
 
             final_url = await validate_url(
@@ -616,3 +699,66 @@ async def _persist_loaded_page(
     }
     JobCaptureWriter.write(output_dir, data)
     return CaptureArtifacts(data=data, directory=output_dir)
+
+
+async def _capture_cli(
+    validated_url: str,
+    output_dir: Path,
+    requested_url: str,
+    mode: CaptureMode,
+) -> None:
+    settings = load_settings()
+    await _capture_attempt(
+        validated_url,
+        output_dir,
+        settings,
+        requested_url=requested_url,
+        mode=mode,
+    )
+
+
+def _main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--attempt", nargs=2, metavar=("URL", "OUTPUT_DIR"), required=True)
+    parser.add_argument("--requested-url", required=True)
+    parser.add_argument(
+        "--mode",
+        choices=("normal", "lightweight", "minimal"),
+        default="normal",
+    )
+    args = parser.parse_args()
+    try:
+        asyncio.run(
+            _capture_cli(
+                args.attempt[0],
+                Path(args.attempt[1]),
+                args.requested_url,
+                args.mode,
+            )
+        )
+    except CaptureError as exc:
+        print(
+            "CAPTURE_ERROR "
+            + json.dumps(
+                {"message": str(exc), "retryable": exc.retryable},
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+            flush=True,
+        )
+        raise SystemExit(2 if exc.retryable else 3) from exc
+    except Exception as exc:
+        print(
+            "CAPTURE_INTERNAL_ERROR "
+            + json.dumps(
+                {"message": f"{type(exc).__name__}: {exc}"},
+                ensure_ascii=False,
+            ),
+            file=sys.stderr,
+            flush=True,
+        )
+        raise SystemExit(4) from exc
+
+
+if __name__ == "__main__":
+    _main()
