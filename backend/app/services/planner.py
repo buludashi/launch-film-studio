@@ -232,16 +232,40 @@ def _domain_and_name(url: str, capture: dict[str, Any]) -> tuple[str, str]:
     return domain, root
 
 
+def _brand_from_description(value: Any) -> str | None:
+    cleaned = _clean(value)
+    if not cleaned:
+        return None
+    for separator in (" - ", " — ", " – ", " | ", "："):
+        if separator in cleaned:
+            first = cleaned.split(separator, 1)[0].strip()
+            if 2 <= len(first) <= 24 and "://" not in first:
+                return first
+    return None
+
+
 def _select_product_name(
     capture: dict[str, Any],
     domain: str,
     root: str,
 ) -> str:
+    title_brand = _strip_title_suffix(capture.get("title") or "")
+    description_brand = _brand_from_description(
+        capture.get("description") or capture.get("og_description")
+    )
+    prefer_description_brand = bool(
+        description_brand
+        and title_brand
+        and title_brand.casefold() not in description_brand.casefold()
+        and description_brand.casefold() not in title_brand.casefold()
+    )
     candidates = [
         capture.get("og_site_name"),
+        description_brand if prefer_description_brand else None,
         capture.get("logo_alt"),
-        _strip_title_suffix(capture.get("title") or ""),
+        title_brand,
         _strip_title_suffix(capture.get("og_title") or ""),
+        description_brand,
     ]
     generic = {
         "home",

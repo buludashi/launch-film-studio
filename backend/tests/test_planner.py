@@ -213,6 +213,29 @@ def test_taobao_like_page_ignores_generic_logo_alt_and_uses_clean_tagline() -> N
     assert "担保交易" in plan["scenes"][3]["body"]
 
 
+def test_description_brand_recovers_when_page_title_is_a_campaign_label() -> None:
+    capture = {
+        "url": "https://www.taobao.com/",
+        "title": "工业品牌馆",
+        "logo_alt": "logo",
+        "description": (
+            "淘宝网 - 亚洲较大的网上交易平台，提供各类服饰、美容、家居、数码。"
+        ),
+        "headings": [],
+        "sections": [],
+        "ctas": [],
+        "body_text": "",
+        "visual": {},
+        "visuals": [
+            {"id": "hero", "file": "hero.jpg", "heading": "", "label": "Homepage"}
+        ],
+    }
+
+    plan = plan_from_capture(capture)
+
+    assert plan["product"]["name"] == "淘宝网"
+
+
 def test_fixture_json_is_valid_and_contains_required_sections() -> None:
     fixture = Path(__file__).parent / "fixtures" / "northstar.html"
     html = fixture.read_text(encoding="utf-8")
