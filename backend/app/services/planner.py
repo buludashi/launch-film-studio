@@ -1,0 +1,581 @@
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from app.core.color import build_theme
+
+
+FPS = 24
+DURATION_SECONDS = 24.0
+SCENE_DURATIONS = (4.5, 5.5, 5.0, 5.0, 4.0)
+
+GENERIC_HEADINGS = {
+    "home",
+    "welcome",
+    "features",
+    "why us",
+    "why choose us",
+    "our story",
+    "about",
+    "about us",
+    "contact",
+    "contact us",
+    "pricing",
+    "resources",
+    "company",
+    "customers",
+    "testimonials",
+    "blog",
+    "menu",
+    "homepage",
+    "首页",
+    "关于我们",
+    "联系我们",
+    "价格",
+    "功能",
+}
+
+CTA_KEYWORDS = {
+    "get started": 6,
+    "start free": 6,
+    "start for free": 6,
+    "try free": 6,
+    "try it": 5,
+    "book a demo": 6,
+    "book demo": 6,
+    "request a demo": 6,
+    "request demo": 6,
+    "schedule a demo": 6,
+    "sign up": 5,
+    "signup": 5,
+    "create account": 5,
+    "join now": 5,
+    "join waitlist": 5,
+    "download": 5,
+    "install": 5,
+    "shop now": 6,
+    "buy now": 6,
+    "start": 4,
+    "try": 4,
+    "demo": 4,
+    "explore": 3,
+    "learn more": 3,
+    "see how": 3,
+    "discover": 3,
+    "get": 2,
+    "立即体验": 6,
+    "免费试用": 6,
+    "开始使用": 6,
+    "立即开始": 6,
+    "预约演示": 6,
+    "申请试用": 5,
+    "下载": 5,
+    "注册": 5,
+    "加入": 4,
+    "了解": 3,
+    "探索": 3,
+}
+
+CTA_NEGATIVE = {
+    "log in",
+    "login",
+    "sign in",
+    "privacy",
+    "cookie",
+    "search",
+    "menu",
+    "close",
+    "skip",
+    "登录",
+    "搜索",
+    "隐私",
+    "跳过",
+}
+
+
+@dataclass(frozen=True)
+class Benefit:
+    heading: str
+    body: str
+
+
+def _clean(value: Any, limit: int | None = None) -> str:
+    text = re.sub(r"\s+", " ", str(value or "")).strip()
+    if limit is not None and len(text) > limit:
+        return text[: limit - 1].rstrip(" ,;:-|/–—") + "…"
+    return text
+
+
+def _looks_chinese(text: str) -> bool:
+    if not text:
+        return False
+    cjk = len(re.findall(r"[\u3400-\u9fff]", text))
+    return cjk >= max(2, len(text) * 0.12)
+
+
+def _ensure_terminal_punctuation(text: str, chinese: bool) -> str:
+    cleaned = _clean(text)
+    if not cleaned:
+        return ""
+    if cleaned[-1] in ".!?。！？":
+        return cleaned
+    return cleaned + ("。" if chinese else ".")
+
+
+def _split_sentences(text: str) -> list[str]:
+    cleaned = _clean(text)
+    if not cleaned:
+        return []
+    parts = re.split(r"(?<=[.!?])\s+|(?<=[。！？])", cleaned)
+    return [_clean(part) for part in parts if len(_clean(part)) >= 8]
+
+
+def _trim_sentence(text: str, max_chars: int) -> str:
+    cleaned = _clean(text)
+    if len(cleaned) <= max_chars:
+        return cleaned
+    sentences = _split_sentences(cleaned)
+    if sentences and len(sentences[0]) <= max_chars:
+        return sentences[0]
+    prefix = cleaned[: max_chars + 1]
+    if " " in prefix and not _looks_chinese(prefix):
+        prefix = prefix.rsplit(" ", 1)[0]
+    return prefix.rstrip(" ,;:-|/–—") + "…"
+
+
+def _strip_title_suffix(title: str) -> str:
+    cleaned = _clean(title)
+    for separator in (" | ", " — ", " – ", " - ", " :: "):
+        if separator in cleaned:
+            first = cleaned.split(separator, 1)[0].strip()
+            if 2 <= len(first) <= 42:
+                return first
+    return cleaned
+
+
+def _domain_and_name(url: str, capture: dict[str, Any]) -> tuple[str, str]:
+    parsed = urlsplit(url)
+    host = (parsed.hostname or "").lower()
+    domain = host.removeprefix("www.")
+    labels = [label for label in domain.split(".") if label]
+    root = labels[-2] if len(labels) >= 2 else (labels[0] if labels else "product")
+    return domain, root
+
+
+def _select_product_name(
+    capture: dict[str, Any],
+    domain: str,
+    root: str,
+) -> str:
+    candidates = [
+        capture.get("og_site_name"),
+        capture.get("logo_alt"),
+        _strip_title_suffix(capture.get("title") or ""),
+        _strip_title_suffix(capture.get("og_title") or ""),
+    ]
+    generic = {"home", "homepage", "welcome", "index", "untitled", "网站首页"}
+    for candidate in candidates:
+        cleaned = _clean(candidate, 56)
+        if (
+            cleaned
+            and cleaned.lower() not in generic
+            and 2 <= len(cleaned) <= 48
+            and "://" not in cleaned
+        ):
+            return cleaned
+
+    fallback = re.sub(r"[-_]+", " ", root).strip()
+    return " ".join(word.capitalize() for word in fallback.split()) or (
+        domain or "Your Product"
+    )
+
+
+def _select_headings(capture: dict[str, Any]) -> list[str]:
+    results: list[str] = []
+    seen: set[str] = set()
+    for heading in capture.get("headings") or []:
+        text = _clean(heading.get("text"), 150)
+        key = text.casefold()
+        if len(text) < 2 or key in seen:
+            continue
+        seen.add(key)
+        results.append(text)
+    return results
+
+
+def _choose_tagline(
+    capture: dict[str, Any],
+    product_name: str,
+    description: str,
+    headings: list[str],
+) -> str:
+    for heading in headings[:2]:
+        if (
+            heading.casefold() != product_name.casefold()
+            and heading.casefold() not in GENERIC_HEADINGS
+            and 8 <= len(heading) <= 110
+        ):
+            return heading
+
+    sentences = _split_sentences(description)
+    if sentences:
+        return _trim_sentence(sentences[0], 105)
+    og_title = _clean(capture.get("og_title"), 105)
+    if og_title and og_title.casefold() != product_name.casefold():
+        return og_title
+    return product_name
+
+
+def _benefit_candidates(
+    capture: dict[str, Any],
+    product_name: str,
+    tagline: str,
+    description: str,
+) -> list[Benefit]:
+    candidates: list[Benefit] = []
+    seen: set[str] = set()
+    for index, section in enumerate(capture.get("sections") or []):
+        heading = _clean(section.get("heading"), 96)
+        body = _trim_sentence(_clean(section.get("body")), 180)
+        key = heading.casefold()
+        if (
+            len(heading) < 4
+            or key in seen
+            or key == product_name.casefold()
+            or key == tagline.casefold()
+            or key in GENERIC_HEADINGS
+        ):
+            continue
+        seen.add(key)
+        if not body or body.casefold() == heading.casefold():
+            continue
+        candidates.append(Benefit(heading=heading, body=body))
+        if len(candidates) >= 5:
+            break
+
+    if len(candidates) >= 2:
+        return candidates
+
+    for heading in _select_headings(capture)[1:]:
+        key = heading.casefold()
+        if (
+            len(heading) < 4
+            or key in seen
+            or key in GENERIC_HEADINGS
+            or key == tagline.casefold()
+        ):
+            continue
+        body = _trim_sentence(description, 170)
+        if not body:
+            continue
+        candidates.append(Benefit(heading=heading, body=body))
+        seen.add(key)
+        if len(candidates) >= 2:
+            break
+
+    sentences = _split_sentences(
+        capture.get("body_text") or capture.get("description") or ""
+    )
+    for sentence in sentences:
+        cleaned = _trim_sentence(sentence, 150)
+        if (
+            len(cleaned) < 24
+            or cleaned.casefold() == description.casefold()
+            or cleaned.casefold() == tagline.casefold()
+            or any(cleaned.casefold() == item.body.casefold() for item in candidates)
+        ):
+            continue
+        candidates.append(Benefit(heading=product_name, body=cleaned))
+        if len(candidates) >= 2:
+            break
+
+    fallback_body = _trim_sentence(description or tagline, 170)
+    while len(candidates) < 2:
+        ordinal = len(candidates) + 1
+        if fallback_body:
+            heading = product_name if ordinal == 1 else "Made for your next step"
+            candidates.append(Benefit(heading=heading, body=fallback_body))
+        else:
+            candidates.append(
+                Benefit(
+                    heading=product_name,
+                    body="Discover the product and explore the full experience online.",
+                )
+            )
+    return candidates
+
+
+def _choose_cta(
+    capture: dict[str, Any],
+    url: str,
+    product_name: str,
+    chinese: bool,
+) -> dict[str, str]:
+    best: tuple[float, dict[str, str]] | None = None
+    for index, candidate in enumerate(capture.get("ctas") or []):
+        label = _clean(candidate.get("text"), 42)
+        lowered = label.casefold()
+        if len(label) < 2 or lowered in CTA_NEGATIVE:
+            continue
+        href = _clean(candidate.get("href"), 600)
+        if href and urlsplit(href).scheme.lower() not in {"http", "https"}:
+            continue
+        score = 0.0
+        for keyword, weight in CTA_KEYWORDS.items():
+            if keyword in lowered:
+                score = max(score, float(weight))
+        if any(word in lowered for word in CTA_NEGATIVE):
+            score -= 8
+        if len(label) <= 24:
+            score += 0.8
+        score -= index * 0.04
+        if best is None or score > best[0]:
+            best = (
+                score,
+                {
+                    "label": label,
+                    "url": href or url,
+                },
+            )
+
+    if best and best[0] > 0:
+        return best[1]
+
+    if chinese:
+        return {"label": "在线探索", "url": url}
+    return {"label": f"Explore {product_name}", "url": url}
+
+
+def _choose_music(text: str, theme: dict[str, str]) -> str:
+    lowered = text.casefold()
+    chill_words = (
+        "wellness",
+        "meditation",
+        "mindful",
+        "health",
+        "sleep",
+        "journal",
+        "yoga",
+        "calm",
+        "therapy",
+        "care",
+        "健康",
+        "冥想",
+        "睡眠",
+        "正念",
+        "疗愈",
+    )
+    upbeat_words = (
+        "shop",
+        "store",
+        "creator",
+        "community",
+        "social",
+        "music",
+        "food",
+        "travel",
+        "game",
+        "friends",
+        "event",
+        "shopping",
+        "购物",
+        "社区",
+        "音乐",
+        "旅行",
+        "游戏",
+        "创作",
+    )
+    if any(word in lowered for word in chill_words):
+        return "chill-96bpm.wav"
+    if any(word in lowered for word in upbeat_words):
+        return "upbeat-120bpm.wav"
+    return "driving-128bpm.wav"
+
+
+def _visual_id_for_benefit(
+    benefit: Benefit,
+    index: int,
+    visuals: list[dict[str, Any]],
+) -> str:
+    heading = benefit.heading.casefold()
+    for visual in visuals:
+        visual_heading = _clean(visual.get("heading"), 180).casefold()
+        if (
+            visual_heading
+            and (visual_heading == heading or visual_heading in heading or heading in visual_heading)
+        ):
+            return str(visual.get("id") or "hero")
+    non_hero = [visual for visual in visuals if visual.get("id") != "hero"]
+    if index < len(non_hero):
+        return str(non_hero[index].get("id"))
+    return str(visuals[min(index + 1, len(visuals) - 1)].get("id") or "hero")
+
+
+def plan_from_capture(capture: dict[str, Any]) -> dict[str, Any]:
+    final_url = _clean(capture.get("url") or capture.get("requested_url"), 2048)
+    domain, root = _domain_and_name(final_url, capture)
+    product_name = _select_product_name(capture, domain, root)
+    headings = _select_headings(capture)
+
+    description_source = (
+        capture.get("og_description")
+        or capture.get("description")
+        or capture.get("og_title")
+        or ""
+    )
+    description = _trim_sentence(_clean(description_source), 220)
+    tagline = _choose_tagline(capture, product_name, description, headings)
+    chinese = _looks_chinese(
+        " ".join([tagline, description, product_name, " ".join(headings[:3])])
+    )
+    benefits = _benefit_candidates(
+        capture,
+        product_name,
+        tagline,
+        description,
+    )[:2]
+    cta = _choose_cta(capture, final_url, product_name, chinese)
+    theme = build_theme(capture)
+    music = _choose_music(
+        " ".join(
+            [
+                product_name,
+                tagline,
+                description,
+                " ".join(heading for heading in headings[:8]),
+            ]
+        ),
+        theme,
+    )
+
+    visuals = capture.get("visuals") or [
+        {"id": "hero", "file": "hero.jpg", "heading": "", "label": "Homepage"}
+    ]
+    benefit_scenes = []
+    for index, benefit in enumerate(benefits):
+        benefit_scenes.append(
+            {
+                "id": f"benefit-{index + 1}",
+                "kind": "benefit",
+                "duration": SCENE_DURATIONS[index + 2],
+                "eyebrow": "WHY IT MATTERS" if index == 0 else "THE DIFFERENCE",
+                "title": benefit.heading,
+                "body": benefit.body,
+                "asset": _visual_id_for_benefit(benefit, index, visuals),
+                "source": benefit.heading,
+            }
+        )
+
+    product_description = _trim_sentence(description or tagline, 190)
+    scenes = [
+        {
+            "id": "opening",
+            "kind": "opening",
+            "duration": SCENE_DURATIONS[0],
+            "eyebrow": product_name,
+            "title": tagline,
+            "body": product_name,
+            "asset": "hero",
+        },
+        {
+            "id": "product",
+            "kind": "product",
+            "duration": SCENE_DURATIONS[1],
+            "eyebrow": "THE PRODUCT",
+            "title": product_name,
+            "body": product_description,
+            "asset": "hero",
+            "domain": domain,
+        },
+        *benefit_scenes,
+        {
+            "id": "closing",
+            "kind": "closing",
+            "duration": SCENE_DURATIONS[4],
+            "eyebrow": "READY WHEN YOU ARE",
+            "title": product_name,
+            "body": _trim_sentence(tagline, 120),
+            "cta": cta["label"],
+            "url": final_url,
+            "domain": domain,
+            "asset": "hero",
+        },
+    ]
+
+    return {
+        "version": 1,
+        "language": "zh" if chinese else _clean(capture.get("lang"), 12) or "en",
+        "product": {
+            "name": product_name,
+            "tagline": tagline,
+            "description": product_description,
+            "url": final_url,
+            "domain": domain,
+        },
+        "cta": cta,
+        "theme": theme,
+        "music": music,
+        "duration": DURATION_SECONDS,
+        "fps": FPS,
+        "scenes": scenes,
+    }
+
+
+def caption_from_plan(plan: dict[str, Any]) -> str:
+    product = plan["product"]
+    name = _clean(product.get("name"))
+    tagline = _clean(product.get("tagline"))
+    description = _clean(product.get("description"))
+    chinese = _looks_chinese(" ".join([name, tagline, description]))
+
+    sentences: list[str] = []
+    opening = tagline if tagline and tagline.casefold() != name.casefold() else description
+    if opening:
+        opening = _trim_sentence(opening, 150)
+        if name and name.casefold() not in opening.casefold():
+            opening = (
+                f"认识 {name}：{opening}"
+                if chinese
+                else f"Meet {name}: {opening}"
+            )
+        sentences.append(_ensure_terminal_punctuation(opening, chinese))
+
+    description_sentences = _split_sentences(description)
+    for sentence in description_sentences:
+        candidate = _trim_sentence(sentence, 160)
+        if (
+            candidate
+            and candidate.casefold() not in opening.casefold()
+            and opening.casefold() not in candidate.casefold()
+        ):
+            sentences.append(_ensure_terminal_punctuation(candidate, chinese))
+            break
+
+    if not sentences and name:
+        sentences.append(
+            f"{name} is now available online." if not chinese else f"{name}现已上线。"
+        )
+        if len(sentences) > 0:
+            if not chinese:
+                sentences[0] = f"Meet {sentences[0]}"
+
+    cta_label = _clean(plan.get("cta", {}).get("label"), 50)
+    url = _clean(product.get("url"), 500)
+    if chinese:
+        action = f"{cta_label or '立即探索'}：{url}"
+    else:
+        action = f"{cta_label or 'Explore the site'}: {url}"
+    sentences.append(_ensure_terminal_punctuation(action, chinese))
+
+    # Keep captions to at most three compact sentences.
+    return " ".join(sentences[:3] if not chinese else sentences[:3])
+
+
+def missing_music_tracks(plan: dict[str, Any], music_dir: Path) -> list[str]:
+    selected = str(plan.get("music") or "")
+    path = music_dir / selected
+    return [] if path.exists() else [selected]

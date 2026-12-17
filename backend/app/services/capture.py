@@ -1,0 +1,504 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+
+from playwright.async_api import (
+    Browser,
+    BrowserContext,
+    Error as PlaywrightError,
+    Page,
+    Route,
+    TimeoutError as PlaywrightTimeoutError,
+    async_playwright,
+)
+
+from app.core.config import Settings
+from app.core.urls import UrlSafetyError, validate_url
+
+
+class CaptureError(RuntimeError):
+    """Raised when a website cannot be captured into usable evidence."""
+
+
+@dataclass
+class CaptureArtifacts:
+    data: dict[str, Any]
+    directory: Path
+
+
+VIEWPORT = {"width": 1600, "height": 1000}
+
+
+def _clean_text(value: str | None, limit: int = 1000) -> str:
+    cleaned = re.sub(r"\s+", " ", value or "").strip()
+    return cleaned[:limit]
+
+
+def _page_extraction_script(max_body_text: int) -> str:
+    return f"""
+    () => {{
+      const clean = (value, limit = 500) =>
+        String(value || '').replace(/\\s+/g, ' ').trim().slice(0, limit);
+      const visible = (element) => {{
+        if (!(element instanceof HTMLElement)) return false;
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        return (
+          style.display !== 'none' &&
+          style.visibility !== 'hidden' &&
+          Number(style.opacity || 1) > 0.05 &&
+          rect.width > 1 &&
+          rect.height > 1
+        );
+      }};
+      const inChrome = (element) =>
+        Boolean(element.closest('nav, footer, [role="navigation"], [role="contentinfo"]'));
+      const absoluteRect = (element) => {{
+        const rect = element.getBoundingClientRect();
+        return {{
+          x: rect.x,
+          y: rect.y + window.scrollY,
+          width: rect.width,
+          height: rect.height
+        }};
+      }};
+
+      const meta = (selector) => {{
+        const node = document.querySelector(selector);
+        return clean(node?.getAttribute('content') || '', 600);
+      }};
+
+      const headingNodes = [
+        ...document.querySelectorAll('h1, h2, h3')
+      ].filter((node) => visible(node) && !inChrome(node));
+
+      const headings = [];
+      const seenHeadings = new Set();
+      headingNodes.forEach((node) => {{
+        const text = clean(node.innerText, 180);
+        if (text.length < 2 || seenHeadings.has(text)) return;
+        seenHeadings.add(text);
+        const rect = absoluteRect(node);
+        headings.push({{
+          level: Number(node.tagName.slice(1)),
+          text,
+          x: Math.round(rect.x),
+          y: Math.round(rect.y),
+          width: Math.round(rect.width),
+          height: Math.round(rect.height)
+        }});
+      }});
+
+      const sections = [];
+      const seenSections = new Set();
+      headingNodes
+        .filter((node) => ['H2', 'H3'].includes(node.tagName))
+        .forEach((headingNode) => {{
+          const heading = clean(headingNode.innerText, 180);
+          if (heading.length < 2 || seenSections.has(heading)) return;
+          let parent = headingNode.parentElement;
+          let body = '';
+          for (let depth = 0; depth < 5 && parent && parent !== document.body; depth += 1) {{
+            const paragraphs = [...parent.querySelectorAll('p, [class*="description" i]')]
+              .filter((node) => visible(node) && !inChrome(node) && !node.contains(headingNode))
+              .map((node) => clean(node.innerText, 420))
+              .filter((text) => text.length >= 18 && text !== heading);
+            if (paragraphs.length) {{
+              body = paragraphs[0];
+              break;
+            }}
+            parent = parent.parentElement;
+          }}
+          if (!body) return;
+          const rect = absoluteRect(headingNode);
+          seenSections.add(heading);
+          sections.push({{
+            heading,
+            body,
+            x: Math.round(rect.x),
+            y: Math.round(rect.y)
+          }});
+        }});
+      sections.sort((a, b) => a.y - b.y);
+
+      const ctaNodes = [
+        ...document.querySelectorAll(
+          'button, a[role="button"], input[type="submit"], a[class*="button" i], a[class*="btn" i], a[class*="cta" i]'
+        )
+      ].filter((node) => visible(node) && !node.closest('footer'));
+      const ctas = [];
+      const seenCtas = new Set();
+      for (const node of ctaNodes) {{
+        let text = '';
+        if (node instanceof HTMLInputElement) {{
+          text = clean(node.value, 80);
+        }} else {{
+          text = clean(node.innerText || node.getAttribute('aria-label') || '', 80);
+        }}
+        if (!text || seenCtas.has(text.toLowerCase())) continue;
+        seenCtas.add(text.toLowerCase());
+        let href = '';
+        if (node instanceof HTMLAnchorElement) href = node.href || '';
+        ctas.push({{ text, href }});
+        if (ctas.length >= 12) break;
+      }}
+
+      const colorMap = new Map();
+      const buttonColorMap = new Map();
+      const linkColorMap = new Map();
+      const fontMap = new Map();
+      const bump = (map, value, weight = 1) => {{
+        if (!value || value === 'rgba(0, 0, 0, 0)' || value === 'transparent') return;
+        map.set(value, (map.get(value) || 0) + weight);
+      }};
+
+      const allElements = [...document.querySelectorAll('body *')];
+      for (const element of allElements.slice(0, 3000)) {{
+        if (!visible(element)) continue;
+        const style = getComputedStyle(element);
+        const rect = element.getBoundingClientRect();
+        const area = Math.min(rect.width * rect.height, 1200000);
+        if (area > 1000) bump(colorMap, style.backgroundColor, Math.log10(area + 10));
+        bump(fontMap, style.fontFamily, 1);
+      }}
+
+      for (const element of ctaNodes) {{
+        const style = getComputedStyle(element);
+        bump(buttonColorMap, style.backgroundColor, 1);
+        bump(buttonColorMap, style.color, 0.7);
+      }}
+      for (const element of [...document.querySelectorAll('a[href]')].slice(0, 400)) {{
+        if (!visible(element) || inChrome(element)) continue;
+        bump(linkColorMap, getComputedStyle(element).color, 1);
+      }}
+
+      const ranked = (map, limit) =>
+        [...map.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, limit)
+          .map(([value, count]) => ({{ value, count: Number(count.toFixed(2)) }}));
+
+      const bodyStyle = getComputedStyle(document.body);
+      const htmlStyle = getComputedStyle(document.documentElement);
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      const logoNode =
+        document.querySelector('header img[alt], nav img[alt], a[class*="logo" i] img[alt]') ||
+        document.querySelector('img[class*="logo" i], img[id*="logo" i]');
+
+      return {{
+        title: clean(document.title, 240),
+        lang: clean(document.documentElement.lang, 20),
+        description: clean(
+          document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+          700
+        ),
+        og_title: meta('meta[property="og:title"]'),
+        og_description: meta('meta[property="og:description"]'),
+        og_site_name: meta('meta[property="og:site_name"]'),
+        theme_color: clean(themeMeta?.getAttribute('content') || '', 40),
+        logo_alt: clean(logoNode?.getAttribute('alt') || '', 80),
+        headings,
+        sections,
+        ctas,
+        body_text: clean(document.body?.innerText || '', {max_body_text}),
+        visual: {{
+          body_background: htmlStyle.backgroundColor !== 'rgba(0, 0, 0, 0)'
+            ? htmlStyle.backgroundColor
+            : bodyStyle.backgroundColor,
+          body_color: bodyStyle.color,
+          backgrounds: ranked(colorMap, 14),
+          button_backgrounds: ranked(buttonColorMap, 10),
+          link_colors: ranked(linkColorMap, 10),
+          fonts: ranked(fontMap, 6)
+        }}
+      }};
+    }}
+    """
+
+
+async def _install_request_guard(
+    page: Page,
+    *,
+    allow_private: bool,
+) -> None:
+    if allow_private:
+        return
+
+    host_cache: dict[str, bool] = {}
+
+    async def guard(route: Route) -> None:
+        request = route.request
+        url = request.url
+        scheme = urlsplit(url).scheme.lower()
+        if scheme in {"data", "blob", "about"}:
+            await route.continue_()
+            return
+        if scheme not in {"http", "https"}:
+            await route.abort("blockedbyclient")
+            return
+
+        host = (urlsplit(url).hostname or "").lower()
+        allowed = host_cache.get(host)
+        if allowed is None:
+            try:
+                await validate_url(url, allow_private=False)
+                allowed = True
+            except UrlSafetyError:
+                allowed = False
+            host_cache[host] = allowed
+
+        if allowed:
+            await route.continue_()
+        else:
+            await route.abort("blockedbyclient")
+
+    await page.route("**/*", guard)
+
+
+async def _prepare_page(
+    page: Page,
+    url: str,
+    timeout_ms: int,
+) -> None:
+    try:
+        await page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+    except PlaywrightTimeoutError as exc:
+        raise CaptureError(
+            "The site took too long to load. Check that it is publicly reachable and try again."
+        ) from exc
+    except PlaywrightError as exc:
+        raise CaptureError(f"The site could not be opened: {exc.message}") from exc
+
+    await page.wait_for_timeout(800)
+    try:
+        await page.wait_for_load_state("networkidle", timeout=9000)
+    except PlaywrightTimeoutError:
+        pass
+
+    await page.add_style_tag(
+        content="""
+        [id*="cookie" i], [class*="cookie-banner" i], [class*="cookie-consent" i],
+        [id*="consent" i][role="dialog"], [class*="consent-banner" i],
+        [aria-label*="cookie" i] {
+          display: none !important;
+        }
+        *, *::before, *::after {
+          animation-duration: 0.001ms !important;
+          transition-duration: 0.001ms !important;
+          scroll-behavior: auto !important;
+        }
+        """
+    )
+
+    page_height = await page.evaluate(
+        "Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)"
+    )
+    scroll_limit = min(int(page_height), 8000)
+    for position in range(0, scroll_limit, 850):
+        await page.evaluate("(y) => window.scrollTo(0, y)", position)
+        await page.wait_for_timeout(160)
+    await page.evaluate("window.scrollTo(0, 0)")
+    await page.wait_for_timeout(650)
+
+
+async def _capture_visuals(
+    page: Page,
+    directory: Path,
+    extracted: dict[str, Any],
+) -> list[dict[str, Any]]:
+    visuals: list[dict[str, Any]] = []
+
+    hero_path = directory / "hero.jpg"
+    await page.screenshot(path=str(hero_path), type="jpeg", quality=91)
+    visuals.append(
+        {
+            "id": "hero",
+            "file": "hero.jpg",
+            "heading": extracted.get("headings", [{}])[0].get("text", ""),
+            "label": "Homepage",
+            "scroll_y": 0,
+        }
+    )
+
+    page_height = int(
+        await page.evaluate(
+            "Math.max(document.documentElement.scrollHeight, document.body.scrollHeight)"
+        )
+    )
+    max_scroll = max(0, page_height - VIEWPORT["height"])
+    candidates: list[tuple[str, float]] = []
+    for section in extracted.get("sections") or []:
+        y = float(section.get("y") or 0)
+        if 280 <= y <= max_scroll + 100:
+            candidates.append((str(section.get("heading") or ""), y))
+
+    selected: list[tuple[str, int]] = []
+    for heading, y in candidates:
+        scroll_y = round(max(0, min(max_scroll, y - 110)))
+        if any(abs(scroll_y - existing_y) < 280 for _, existing_y in selected):
+            continue
+        selected.append((heading, scroll_y))
+        if len(selected) == 2:
+            break
+
+    if len(selected) < 2 and max_scroll > 500:
+        for fraction in (0.36, 0.67):
+            scroll_y = round(max_scroll * fraction)
+            if not any(abs(scroll_y - existing_y) < 280 for _, existing_y in selected):
+                selected.append(("", scroll_y))
+            if len(selected) == 2:
+                break
+
+    for index, (heading, scroll_y) in enumerate(selected, start=1):
+        await page.evaluate("(y) => window.scrollTo(0, y)", scroll_y)
+        await page.wait_for_timeout(360)
+        filename = f"section-{index}.jpg"
+        await page.screenshot(
+            path=str(directory / filename),
+            type="jpeg",
+            quality=91,
+        )
+        visuals.append(
+            {
+                "id": f"section-{index}",
+                "file": filename,
+                "heading": heading,
+                "label": heading or f"Page section {index}",
+                "scroll_y": scroll_y,
+            }
+        )
+
+    if len(visuals) == 1:
+        visuals.append(
+            {
+                "id": "section-1",
+                "file": "hero.jpg",
+                "heading": "",
+                "label": "Homepage",
+                "scroll_y": 0,
+            }
+        )
+
+    return visuals
+
+
+async def capture_website(
+    url: str,
+    output_dir: Path,
+    settings: Settings,
+) -> CaptureArtifacts:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    validated_url = await validate_url(
+        url,
+        allow_private=settings.allow_private_urls,
+    )
+
+    browser: Browser | None = None
+    context: BrowserContext | None = None
+    try:
+        async with async_playwright() as playwright:
+            launch_options: dict[str, Any] = {
+                "headless": True,
+                "args": [
+                    "--disable-dev-shm-usage",
+                    "--disable-gpu",
+                    "--hide-scrollbars",
+                    "--no-sandbox",
+                ],
+            }
+            if settings.browser_executable:
+                launch_options["executable_path"] = settings.browser_executable
+            browser = await playwright.chromium.launch(**launch_options)
+            context = await browser.new_context(
+                viewport=VIEWPORT,
+                device_scale_factor=1,
+                color_scheme="light",
+                reduced_motion="reduce",
+                ignore_https_errors=True,
+                user_agent=(
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/131.0.0.0 Safari/537.36"
+                ),
+            )
+            pages = context.pages
+            page = pages[0] if pages else await context.new_page()
+            page.set_default_timeout(settings.capture_timeout_ms)
+            await _install_request_guard(
+                page,
+                allow_private=settings.allow_private_urls,
+            )
+            await _prepare_page(page, validated_url, settings.capture_timeout_ms)
+
+            final_url = await validate_url(
+                page.url,
+                allow_private=settings.allow_private_urls,
+            )
+            return await _persist_loaded_page(
+                page,
+                output_dir,
+                requested_url=url,
+                final_url=final_url,
+                settings=settings,
+            )
+    except UrlSafetyError as exc:
+        raise CaptureError(str(exc)) from exc
+    except CaptureError:
+        raise
+    except PlaywrightError as exc:
+        raise CaptureError(f"Browser capture failed: {exc.message}") from exc
+    finally:
+        if context is not None:
+            await context.close()
+        if browser is not None:
+            await browser.close()
+
+
+class JobCaptureWriter:
+    @staticmethod
+    def write(directory: Path, data: dict[str, Any]) -> None:
+        (directory / "capture.json").write_text(
+            json.dumps(data, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+
+async def _persist_loaded_page(
+    page: Page,
+    output_dir: Path,
+    *,
+    requested_url: str,
+    final_url: str,
+    settings: Settings,
+) -> CaptureArtifacts:
+    """Persist a loaded page; shared by the HTTP capture and local fixtures."""
+    extracted = await page.evaluate(_page_extraction_script(settings.max_body_text))
+    visuals = await _capture_visuals(page, output_dir, extracted)
+    data = {
+        "requested_url": requested_url,
+        "url": final_url,
+        "captured_at": await page.evaluate("new Date().toISOString()"),
+        "viewport": VIEWPORT,
+        "title": _clean_text(extracted.get("title"), 240),
+        "lang": _clean_text(extracted.get("lang"), 20),
+        "description": _clean_text(extracted.get("description"), 700),
+        "og_title": _clean_text(extracted.get("og_title"), 240),
+        "og_description": _clean_text(extracted.get("og_description"), 700),
+        "og_site_name": _clean_text(extracted.get("og_site_name"), 120),
+        "theme_color": _clean_text(extracted.get("theme_color"), 40),
+        "logo_alt": _clean_text(extracted.get("logo_alt"), 80),
+        "headings": extracted.get("headings") or [],
+        "sections": extracted.get("sections") or [],
+        "ctas": extracted.get("ctas") or [],
+        "body_text": _clean_text(extracted.get("body_text"), settings.max_body_text),
+        "visual": extracted.get("visual") or {},
+        "visuals": visuals,
+    }
+    JobCaptureWriter.write(output_dir, data)
+    return CaptureArtifacts(data=data, directory=output_dir)

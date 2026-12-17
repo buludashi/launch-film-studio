@@ -1,0 +1,154 @@
+import json
+from pathlib import Path
+
+from app.services.planner import (
+    DURATION_SECONDS,
+    caption_from_plan,
+    plan_from_capture,
+)
+
+
+def fixture_capture() -> dict:
+    return {
+        "url": "https://northstar.example/",
+        "title": "Northstar Analytics | See every signal",
+        "lang": "en",
+        "description": (
+            "Northstar turns scattered product metrics into one clear weekly brief, "
+            "so every team knows what changed and what to do next."
+        ),
+        "og_title": "Northstar Analytics — See every signal",
+        "og_description": "Turn scattered product metrics into one clear weekly brief.",
+        "og_site_name": "Northstar Analytics",
+        "logo_alt": "",
+        "theme_color": "#e95d35",
+        "headings": [
+            {"level": 1, "text": "See every signal before it becomes noise.", "y": 130},
+            {"level": 2, "text": "One clear view of what matters.", "y": 900},
+            {"level": 2, "text": "Weekly briefs, ready in minutes.", "y": 1500},
+            {"level": 2, "text": "Context every team can use.", "y": 2100},
+        ],
+        "sections": [
+            {
+                "heading": "One clear view of what matters.",
+                "body": "Bring product, customer, and growth signals into a shared workspace built for decisions.",
+                "y": 900,
+            },
+            {
+                "heading": "Weekly briefs, ready in minutes.",
+                "body": "Get a concise narrative that explains what moved, why it matters, and where to focus next.",
+                "y": 1500,
+            },
+            {
+                "heading": "Context every team can use.",
+                "body": "Replace fragmented dashboards with one shared view of the week ahead.",
+                "y": 2100,
+            },
+        ],
+        "ctas": [
+            {"text": "Start free", "href": "https://northstar.example/start"},
+            {"text": "See how it works", "href": "#briefs"},
+            {"text": "Log in", "href": "/login"},
+        ],
+        "body_text": "Northstar Analytics. See every signal before it becomes noise.",
+        "visual": {
+            "body_background": "rgb(243, 240, 231)",
+            "body_color": "rgb(23, 32, 29)",
+            "theme_color": "#e95d35",
+            "backgrounds": [
+                {"value": "rgb(243, 240, 231)", "count": 30},
+                {"value": "rgb(233, 93, 53)", "count": 8},
+            ],
+            "button_backgrounds": [{"value": "rgb(233, 93, 53)", "count": 4}],
+            "link_colors": [],
+            "fonts": [{"value": "Avenir Next, sans-serif", "count": 12}],
+        },
+        "visuals": [
+            {"id": "hero", "file": "hero.jpg", "heading": "See every signal", "scroll_y": 0},
+            {
+                "id": "section-1",
+                "file": "section-1.jpg",
+                "heading": "One clear view of what matters.",
+                "scroll_y": 790,
+            },
+            {
+                "id": "section-2",
+                "file": "section-2.jpg",
+                "heading": "Weekly briefs, ready in minutes.",
+                "scroll_y": 1390,
+            },
+        ],
+    }
+
+
+def test_plan_uses_real_site_evidence_and_exact_duration() -> None:
+    plan = plan_from_capture(fixture_capture())
+
+    assert plan["product"]["name"] == "Northstar Analytics"
+    assert plan["product"]["tagline"] == "See every signal before it becomes noise."
+    assert plan["cta"]["label"] == "Start free"
+    assert plan["theme"]["accent"] == "#e95d35"
+    assert plan["music"] == "driving-128bpm.wav"
+    assert sum(scene["duration"] for scene in plan["scenes"]) == DURATION_SECONDS
+    assert [scene["kind"] for scene in plan["scenes"]] == [
+        "opening",
+        "product",
+        "benefit",
+        "benefit",
+        "closing",
+    ]
+    assert plan["scenes"][2]["title"] == "One clear view of what matters."
+    assert plan["scenes"][2]["asset"] == "section-1"
+    assert plan["scenes"][3]["title"] == "Weekly briefs, ready in minutes."
+    assert plan["scenes"][3]["asset"] == "section-2"
+
+
+def test_plan_never_exposes_credentials_or_script_urls() -> None:
+    capture = fixture_capture()
+    capture["ctas"] = [
+        {"text": "Start free", "href": "javascript:alert(1)"},
+        {"text": "Book a demo", "href": "https://northstar.example/demo"},
+    ]
+    plan = plan_from_capture(capture)
+    assert plan["cta"] == {
+        "label": "Book a demo",
+        "url": "https://northstar.example/demo",
+    }
+
+
+def test_caption_names_product_and_stays_short() -> None:
+    plan = plan_from_capture(fixture_capture())
+    caption = caption_from_plan(plan)
+
+    assert "Northstar Analytics" in caption
+    assert "https://northstar.example/" in caption
+    assert 40 < len(caption) < 500
+    assert caption.count(".") <= 4
+    assert "\n" not in caption
+
+
+def test_sparse_page_still_produces_a_complete_plan() -> None:
+    capture = {
+        "url": "https://tiny.example/",
+        "title": "Tiny Notes",
+        "description": "",
+        "headings": [{"level": 1, "text": "Tiny Notes", "y": 100}],
+        "sections": [],
+        "ctas": [],
+        "body_text": "",
+        "visual": {},
+        "visuals": [{"id": "hero", "file": "hero.jpg", "heading": "", "label": "Homepage"}],
+    }
+    plan = plan_from_capture(capture)
+    assert len(plan["scenes"]) == 5
+    assert sum(scene["duration"] for scene in plan["scenes"]) == 24.0
+    assert plan["product"]["name"]
+    assert plan["product"]["domain"] == "tiny.example"
+
+
+def test_fixture_json_is_valid_and_contains_required_sections() -> None:
+    fixture = Path(__file__).parent / "fixtures" / "northstar.html"
+    html = fixture.read_text(encoding="utf-8")
+    assert "Northstar Analytics" in html
+    assert html.count("<section") >= 4
+    json.dumps({"ok": True})

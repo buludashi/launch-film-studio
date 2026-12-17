@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, initial-scale=1">
+  <title>Launch Film</title>
+  <style>
+    :root {
+      --paper: #f4f2ec;
+      --paper-ink: #14161b;
+      --dark: #111318;
+      --dark-ink: #f8f7f3;
+      --surface: #ffffff;
+      --accent: #f25531;
+      --accent-ink: #ffffff;
+      --font: "Avenir Next", "Helvetica Neue", Arial, "PingFang SC",
+        "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      width: 1920px;
+      height: 1080px;
+      margin: 0;
+      overflow: hidden;
+      background: #111318;
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #stage {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      isolation: isolate;
+    }
+
+    .scene {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      padding: 72px 88px 82px;
+      visibility: hidden;
+      background: var(--dark);
+      color: var(--dark-ink);
+    }
+
+    .scene-top {
+      position: relative;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 44px;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-mark {
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      background: currentColor;
+      transform: rotate(45deg);
+    }
+
+    .scene-meta {
+      opacity: 0.62;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+    }
+
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 24px;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      width: 34px;
+      height: 3px;
+      content: "";
+      background: currentColor;
+      transform-origin: left center;
+    }
+
+    .browser {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 24px;
+      background: #f7f7f5;
+      box-shadow: 0 44px 100px rgba(0, 0, 0, 0.34),
+        0 8px 24px rgba(0, 0, 0, 0.18);
+    }
+
+    .browser-bar {
+      display: flex;
+      align-items: center;
+      height: 46px;
+      padding: 0 18px;
+      gap: 9px;
+      border-bottom: 1px solid rgba(17, 19, 24, 0.09);
+      background: #ecece8;
+    }
+
+    .browser-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(17, 19, 24, 0.23);
+    }
+
+    .browser-url {
+      overflow: hidden;
+      min-width: 0;
+      max-width: 420px;
+      height: 26px;
+      margin-left: 12px;
+      padding: 5px 15px 0;
+      border-radius: 8px;
+      background: rgba(17, 19, 24, 0.065);
+      color: rgba(17, 19, 24, 0.58);
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 13px;
+      line-height: 16px;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .browser-shot {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      object-position: 50% 0;
+      user-select: none;
+    }
+
+    .scene-opening {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .scene-opening .opening-grid {
+      position: absolute;
+      inset: 0;
+      opacity: 0.17;
+      background-image:
+        linear-gradient(to right, currentColor 1px, transparent 1px),
+        linear-gradient(to bottom, currentColor 1px, transparent 1px);
+      background-size: 96px 96px;
+      mask-image: linear-gradient(125deg, #000 0%, transparent 72%);
+    }
+
+    .opening-ring {
+      position: absolute;
+      top: 86px;
+      right: -170px;
+      width: 720px;
+      height: 720px;
+      border: 2px solid currentColor;
+      border-radius: 50%;
+      opacity: 0.2;
+    }
+
+    .opening-ring::before,
+    .opening-ring::after {
+      position: absolute;
+      border: 2px solid currentColor;
+      border-radius: 50%;
+      content: "";
+    }
+
+    .opening-ring::before {
+      inset: 86px;
+    }
+
+    .opening-ring::after {
+      inset: 178px;
+    }
+
+    .opening-disc {
+      position: absolute;
+      right: 176px;
+      bottom: 110px;
+      width: 126px;
+      height: 126px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.94;
+    }
+
+    .opening-main {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      width: 1530px;
+      height: 820px;
+      margin-top: 18px;
+    }
+
+    .opening-title {
+      width: 1500px;
+      max-height: 540px;
+      margin: 0;
+      overflow: hidden;
+      font-size: 128px;
+      font-weight: 850;
+      letter-spacing: -0.065em;
+      line-height: 0.94;
+      text-wrap: balance;
+      transform-origin: left center;
+    }
+
+    .opening-rule {
+      width: 170px;
+      height: 9px;
+      margin: 36px 0 28px;
+      background: currentColor;
+      transform-origin: left center;
+    }
+
+    .opening-sub {
+      max-width: 1040px;
+      font-size: 27px;
+      font-weight: 650;
+      letter-spacing: 0.015em;
+      line-height: 1.38;
+      opacity: 0.82;
+    }
+
+    .opening-footer {
+      position: absolute;
+      right: 88px;
+      bottom: 52px;
+      left: 88px;
+      z-index: 3;
+      display: flex;
+      justify-content: space-between;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .scene-product {
+      background: var(--dark);
+      color: var(--dark-ink);
+    }
+
+    .scene-product::before {
+      position: absolute;
+      top: -260px;
+      right: -210px;
+      width: 840px;
+      height: 840px;
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      content: "";
+      opacity: 0.1;
+    }
+
+    .product-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 585px minmax(0, 1fr);
+      align-items: center;
+      height: 870px;
+      gap: 64px;
+    }
+
+    .product-copy {
+      padding-bottom: 24px;
+    }
+
+    .product-title {
+      max-height: 284px;
+      margin: 0;
+      overflow: hidden;
+      font-size: 94px;
+      font-weight: 820;
+      letter-spacing: -0.058em;
+      line-height: 0.96;
+      text-wrap: balance;
+    }
+
+    .product-body {
+      max-height: 228px;
+      margin: 32px 0 0;
+      overflow: hidden;
+      color: currentColor;
+      font-size: 27px;
+      font-weight: 500;
+      line-height: 1.45;
+      opacity: 0.7;
+    }
+
+    .product-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      margin-top: 34px;
+      padding: 12px 17px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      opacity: 0.82;
+    }
+
+    .product-chip::before {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      content: "";
+    }
+
+    .product-visual {
+      width: 1015px;
+      transform-origin: center center;
+    }
+
+    .product-visual .browser {
+      border-color: rgba(255, 255, 255, 0.18);
+      box-shadow: 0 56px 120px rgba(0, 0, 0, 0.55);
+    }
+
+    .scene-benefit {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .benefit.on-paper {
+      background: var(--paper);
+      color: var(--paper-ink);
+    }
+
+    .benefit.on-dark {
+      background: var(--dark);
+      color: var(--dark-ink);
+    }
+
+    .benefit-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: 610px minmax(0, 1fr);
+      align-items: center;
+      height: 870px;
+      gap: 100px;
+    }
+
+    .benefit.reversed .benefit-grid {
+      grid-template-columns: minmax(0, 1fr) 610px;
+    }
+
+    .benefit.reversed .benefit-copy {
+      grid-column: 2;
+      grid-row: 1;
+    }
+
+    .benefit.reversed .benefit-visual {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .benefit-index {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 68px;
+      height: 68px;
+      margin-bottom: 34px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    .benefit-title {
+      max-height: 330px;
+      margin: 0;
+      overflow: hidden;
+      font-size: 82px;
+      font-weight: 820;
+      letter-spacing: -0.055em;
+      line-height: 0.98;
+      text-wrap: balance;
+    }
+
+    .benefit-rule {
+      width: 120px;
+      height: 7px;
+      margin: 32px 0 28px;
+      background: var(--accent);
+      transform-origin: left center;
+    }
+
+    .benefit.on-dark .benefit-rule {
+      background: var(--accent);
+    }
+
+    .benefit-body {
+      max-height: 250px;
+      margin: 0;
+      overflow: hidden;
+      font-size: 28px;
+      font-weight: 500;
+      line-height: 1.48;
+      opacity: 0.72;
+    }
+
+    .benefit-visual {
+      width: 100%;
+      transform-origin: center center;
+    }
+
+    .benefit.on-paper .browser {
+      border-color: rgba(17, 19, 24, 0.12);
+      box-shadow: 0 44px 90px rgba(17, 19, 24, 0.2),
+        0 10px 26px rgba(17, 19, 24, 0.09);
+    }
+
+    .benefit.on-dark .browser {
+      border-color: rgba(255, 255, 255, 0.16);
+      box-shadow: 0 48px 110px rgba(0, 0, 0, 0.56);
+    }
+
+    .benefit-corner {
+      position: absolute;
+      right: -100px;
+      bottom: -150px;
+      width: 430px;
+      height: 430px;
+      border: 1px solid currentColor;
+      border-radius: 50%;
+      opacity: 0.11;
+    }
+
+    .benefit.reversed .benefit-corner {
+      right: auto;
+      left: -120px;
+      top: 30px;
+      bottom: auto;
+      width: 350px;
+      height: 350px;
+    }
+
+    .scene-closing {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .closing-ring {
+      position: absolute;
+      top: 74px;
+      left: -230px;
+      width: 760px;
+      height: 760px;
+      border: 2px solid currentColor;
+      border-radius: 50%;
+      opacity: 0.16;
+    }
+
+    .closing-ring::before {
+      position: absolute;
+      inset: 108px;
+      border: 2px solid currentColor;
+      border-radius: 50%;
+      content: "";
+    }
+
+    .closing-arrow {
+      position: absolute;
+      right: 72px;
+      bottom: -96px;
+      font-size: 530px;
+      font-weight: 300;
+      letter-spacing: -0.12em;
+      line-height: 1;
+      opacity: 0.12;
+    }
+
+    .closing-main {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      width: 1530px;
+      height: 820px;
+    }
+
+    .closing-title {
+      max-height: 290px;
+      margin: 0;
+      overflow: hidden;
+      font-size: 142px;
+      font-weight: 850;
+      letter-spacing: -0.07em;
+      line-height: 0.92;
+      text-wrap: balance;
+    }
+
+    .closing-body {
+      max-width: 1050px;
+      max-height: 132px;
+      margin: 30px 0 40px;
+      overflow: hidden;
+      font-size: 35px;
+      font-weight: 570;
+      line-height: 1.38;
+      opacity: 0.86;
+    }
+
+    .closing-action {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .closing-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 18px;
+      max-width: 740px;
+      min-height: 82px;
+      padding: 16px 32px;
+      border-radius: 14px;
+      background: var(--dark);
+      color: var(--dark-ink);
+      font-size: 27px;
+      font-weight: 750;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.18);
+    }
+
+    .closing-button-arrow {
+      font-size: 31px;
+      line-height: 1;
+    }
+
+    .closing-domain {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+      opacity: 0.78;
+    }
+
+    #progress {
+      position: absolute;
+      right: 88px;
+      bottom: 40px;
+      left: 88px;
+      z-index: 100;
+      height: 3px;
+      overflow: hidden;
+      border-radius: 99px;
+      background: rgba(128, 128, 128, 0.36);
+      mix-blend-mode: difference;
+    }
+
+    #progress-fill {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: inherit;
+      background: #fff;
+    }
+  </style>
+</head>
+<body>
+  <main id="stage">
+    <div id="progress" aria-hidden="true"><i id="progress-fill"></i></div>
+  </main>
+  <script>
+    const PLAN = __PLAN_JSON__;
+    const ASSETS = __ASSETS_JSON__;
+
+    const stage = document.getElementById("stage");
+    const progressFill = document.getElementById("progress-fill");
+    const rootStyle = document.documentElement.style;
+    const theme = PLAN.theme || {};
+    rootStyle.setProperty("--paper", theme.paper || "#f4f2ec");
+    rootStyle.setProperty("--paper-ink", theme.paper_ink || "#14161b");
+    rootStyle.setProperty("--dark", theme.dark || "#111318");
+    rootStyle.setProperty("--dark-ink", theme.dark_ink || "#f8f7f3");
+    rootStyle.setProperty("--surface", theme.surface || "#ffffff");
+    rootStyle.setProperty("--accent", theme.accent || "#f25531");
+    rootStyle.setProperty("--accent-ink", theme.accent_ink || "#ffffff");
+
+    const element = (tag, className = "", text = null) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== null && text !== undefined) node.textContent = String(text);
+      return node;
+    };
+
+    const assetFor = (assetId) => ASSETS[assetId] || ASSETS.hero || "";
+
+    const makeBrowser = (assetId, domain, drift = "zoom") => {
+      const browser = element("div", "browser");
+      browser.dataset.drift = drift;
+      const bar = element("div", "browser-bar");
+      bar.append(
+        element("span", "browser-dot"),
+        element("span", "browser-dot"),
+        element("span", "browser-dot"),
+        element("div", "browser-url", domain || "website")
+      );
+      const shot = element("img", "browser-shot");
+      shot.src = assetFor(assetId);
+      shot.alt = "";
+      browser.append(bar, shot);
+      return browser;
+    };
+
+    const makeTop = (leftText, rightText) => {
+      const top = element("div", "scene-top");
+      const brand = element("div", "brand-lockup");
+      brand.append(element("span", "brand-mark"), element("span", "", leftText));
+      top.append(brand, element("div", "scene-meta", rightText));
+      return top;
+    };
+
+    const makeEyebrow = (text) => element("div", "eyebrow", text);
+
+    const makeOpening = (scene, index) => {
+      const root = element("section", "scene scene-opening");
+      root.append(
+        element("div", "opening-grid"),
+        element("div", "opening-ring"),
+        element("div", "opening-disc")
+      );
+      root.querySelector(".opening-ring").dataset.drift = "spin";
+      root.append(
+        makeTop(
+          PLAN.product.name,
+          `LAUNCH FILM / ${String(Math.round(PLAN.duration)).padStart(2, "0")} SEC`
+        )
+      );
+      const main = element("div", "opening-main");
+      const eyebrow = makeEyebrow(scene.eyebrow || PLAN.product.name);
+      eyebrow.dataset.anim = "rise";
+      eyebrow.dataset.delay = "0.08";
+      const title = element("h1", "opening-title fit", scene.title);
+      title.dataset.anim = "rise";
+      title.dataset.delay = "0.16";
+      title.dataset.duration = "0.86";
+      title.dataset.maxHeight = "540";
+      title.dataset.maxFont = "128";
+      title.dataset.minFont = "72";
+      const rule = element("div", "opening-rule");
+      rule.dataset.anim = "expand";
+      rule.dataset.delay = "0.42";
+      const sub = element("div", "opening-sub", scene.body || PLAN.product.name);
+      sub.dataset.anim = "rise";
+      sub.dataset.delay = "0.48";
+      main.append(eyebrow, title, rule, sub);
+      const footer = element("div", "opening-footer");
+      footer.append(
+        element("span", "", PLAN.product.domain),
+        element("span", "", PLAN.product.name)
+      );
+      footer.dataset.anim = "rise";
+      footer.dataset.delay = "0.56";
+      root.append(main, footer);
+      return root;
+    };
+
+    const makeProduct = (scene, index) => {
+      const root = element("section", "scene scene-product");
+      root.append(makeTop(PLAN.product.name, "01 / THE PRODUCT"));
+      const grid = element("div", "product-grid");
+      const copy = element("div", "product-copy");
+      const eyebrow = makeEyebrow(scene.eyebrow || "THE PRODUCT");
+      eyebrow.dataset.anim = "rise";
+      eyebrow.dataset.delay = "0.08";
+      const title = element("h1", "product-title fit", scene.title);
+      title.dataset.anim = "rise";
+      title.dataset.delay = "0.16";
+      title.dataset.maxHeight = "284";
+      title.dataset.maxFont = "94";
+      title.dataset.minFont = "58";
+      const body = element("p", "product-body fit", scene.body);
+      body.dataset.anim = "rise";
+      body.dataset.delay = "0.3";
+      body.dataset.maxHeight = "228";
+      body.dataset.maxFont = "27";
+      body.dataset.minFont = "21";
+      const chip = element("div", "product-chip", scene.domain || PLAN.product.domain);
+      chip.dataset.anim = "rise";
+      chip.dataset.delay = "0.44";
+      copy.append(eyebrow, title, body, chip);
+
+      const visual = element("div", "product-visual");
+      visual.dataset.anim = "slide-left";
+      visual.dataset.delay = "0.1";
+      visual.dataset.duration = "0.88";
+      visual.append(makeBrowser(scene.asset, scene.domain || PLAN.product.domain));
+      grid.append(copy, visual);
+      root.append(grid);
+      return root;
+    };
+
+    const makeBenefit = (scene, index) => {
+      const first = index === 2;
+      const root = element(
+        "section",
+        `scene benefit ${first ? "on-paper" : "on-dark reversed"}`
+      );
+      root.append(makeTop(PLAN.product.name, `0${index} / ${scene.eyebrow}`));
+      const corner = element("div", "benefit-corner");
+      const grid = element("div", "benefit-grid");
+      const copy = element("div", "benefit-copy");
+      const badge = element("div", "benefit-index", `0${index}`);
+      badge.dataset.anim = "pop";
+      badge.dataset.delay = "0.06";
+      const eyebrow = makeEyebrow(scene.eyebrow || "WHY IT MATTERS");
+      eyebrow.dataset.anim = "rise";
+      eyebrow.dataset.delay = "0.12";
+      const title = element("h2", "benefit-title fit", scene.title);
+      title.dataset.anim = "rise";
+      title.dataset.delay = "0.2";
+      title.dataset.duration = "0.82";
+      title.dataset.maxHeight = "330";
+      title.dataset.maxFont = "82";
+      title.dataset.minFont = "52";
+      const rule = element("div", "benefit-rule");
+      rule.dataset.anim = "expand";
+      rule.dataset.delay = "0.4";
+      const body = element("p", "benefit-body fit", scene.body);
+      body.dataset.anim = "rise";
+      body.dataset.delay = "0.44";
+      body.dataset.maxHeight = "250";
+      body.dataset.maxFont = "28";
+      body.dataset.minFont = "21";
+      copy.append(badge, eyebrow, title, rule, body);
+
+      const visual = element("div", "benefit-visual");
+      visual.dataset.anim = first ? "slide-left" : "slide-right";
+      visual.dataset.delay = "0.12";
+      visual.dataset.duration = "0.86";
+      visual.append(makeBrowser(scene.asset, PLAN.product.domain, first ? "zoom" : "pan"));
+      grid.append(copy, visual);
+      root.append(corner, grid);
+      return root;
+    };
+
+    const makeClosing = (scene, index) => {
+      const root = element("section", "scene scene-closing");
+      root.append(
+        element("div", "closing-ring"),
+        element("div", "closing-arrow", "↗")
+      );
+      root.querySelector(".closing-ring").dataset.drift = "spin";
+      root.append(makeTop(PLAN.product.name, "READY / SET / LAUNCH"));
+      const main = element("div", "closing-main");
+      const eyebrow = makeEyebrow(scene.eyebrow || "READY WHEN YOU ARE");
+      eyebrow.dataset.anim = "rise";
+      eyebrow.dataset.delay = "0.08";
+      const title = element("h2", "closing-title fit", scene.title || PLAN.product.name);
+      title.dataset.anim = "rise";
+      title.dataset.delay = "0.14";
+      title.dataset.duration = "0.86";
+      title.dataset.maxHeight = "290";
+      title.dataset.maxFont = "142";
+      title.dataset.minFont = "76";
+      const body = element("p", "closing-body fit", scene.body);
+      body.dataset.anim = "rise";
+      body.dataset.delay = "0.28";
+      body.dataset.maxHeight = "132";
+      body.dataset.maxFont = "35";
+      body.dataset.minFont = "24";
+      const action = element("div", "closing-action");
+      action.dataset.anim = "rise";
+      action.dataset.delay = "0.4";
+      const button = element("div", "closing-button");
+      button.append(
+        element("span", "", scene.cta || PLAN.cta.label),
+        element("span", "closing-button-arrow", "↗")
+      );
+      action.append(button, element("div", "closing-domain", scene.domain || PLAN.product.domain));
+      main.append(eyebrow, title, body, action);
+      root.append(main);
+      return root;
+    };
+
+    const sceneFactories = {
+      opening: makeOpening,
+      product: makeProduct,
+      benefit: makeBenefit,
+      closing: makeClosing
+    };
+
+    const sceneNodes = [];
+    const starts = [];
+    let cursor = 0;
+    PLAN.scenes.forEach((scene, index) => {
+      starts.push(cursor);
+      cursor += Number(scene.duration);
+      const factory = sceneFactories[scene.kind] || makeBenefit;
+      const node = factory(scene, index);
+      node.dataset.sceneIndex = String(index);
+      stage.insertBefore(node, document.getElementById("progress"));
+      sceneNodes.push(node);
+    });
+
+    const clamp = (value, low = 0, high = 1) => Math.max(low, Math.min(high, value));
+    const easeOut = (value) => 1 - Math.pow(1 - clamp(value), 3);
+    const easeInOut = (value) => {
+      const x = clamp(value);
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    };
+
+    const fitAll = () => {
+      document.querySelectorAll(".fit").forEach((node) => {
+        const maxHeight = Number(node.dataset.maxHeight || 500);
+        const maxFont = Number(node.dataset.maxFont || 100);
+        const minFont = Number(node.dataset.minFont || 44);
+        let size = maxFont;
+        node.style.fontSize = `${size}px`;
+        while (node.scrollHeight > maxHeight && size > minFont) {
+          size -= 2;
+          node.style.fontSize = `${size}px`;
+        }
+      });
+    };
+    fitAll();
+    window.fitAll = fitAll;
+
+    const animateScene = (node, localTime, sceneIndex) => {
+      const duration = Number(PLAN.scenes[sceneIndex].duration);
+      const safeLocal = clamp(localTime, 0, duration);
+      node.querySelectorAll("[data-anim]").forEach((child) => {
+        const delay = Number(child.dataset.delay || 0);
+        const animDuration = Number(child.dataset.duration || 0.72);
+        const raw = clamp((safeLocal - delay) / animDuration);
+        const eased = easeOut(raw);
+        child.style.opacity = String(eased);
+        if (child.dataset.anim === "rise") {
+          child.style.transform = `translate3d(0, ${(1 - eased) * 52}px, 0)`;
+        } else if (child.dataset.anim === "slide-left") {
+          child.style.transform = `translate3d(${(1 - eased) * 92}px, ${(1 - eased) * 24}px, 0) scale(${0.96 + eased * 0.04})`;
+        } else if (child.dataset.anim === "slide-right") {
+          child.style.transform = `translate3d(${(1 - eased) * -92}px, ${(1 - eased) * 24}px, 0) scale(${0.96 + eased * 0.04})`;
+        } else if (child.dataset.anim === "expand") {
+          child.style.transform = `scaleX(${eased})`;
+        } else if (child.dataset.anim === "pop") {
+          const scale = 0.76 + eased * 0.24;
+          child.style.transform = `scale(${scale}) rotate(${(1 - eased) * -8}deg)`;
+        }
+      });
+
+      node.querySelectorAll("[data-drift]").forEach((child) => {
+        const progress = clamp(safeLocal / duration);
+        if (child.dataset.drift === "zoom") {
+          child.style.transform = `scale(${0.985 + progress * 0.055}) translate3d(${-5 * progress}px, 0, 0)`;
+        } else if (child.dataset.drift === "pan") {
+          child.style.transform = `scale(${1.045 - progress * 0.055}) translate3d(${(progress - 0.5) * -18}px, ${(progress - 0.5) * -10}px, 0)`;
+        } else if (child.dataset.drift === "spin") {
+          child.style.transform = `rotate(${progress * 26}deg) scale(${1 + progress * 0.035})`;
+        }
+      });
+    };
+
+    window.renderAt = (rawTime) => {
+      const totalDuration = Number(PLAN.duration);
+      const time = clamp(Number(rawTime), 0, totalDuration - 0.0001);
+      let current = 0;
+      for (let index = 0; index < starts.length; index += 1) {
+        const nextStart = index + 1 < starts.length ? starts[index + 1] : totalDuration;
+        if (time >= starts[index] && time < nextStart) {
+          current = index;
+          break;
+        }
+      }
+      const local = time - starts[current];
+      const wipeDuration = current === 0 ? 0.0001 : Math.min(0.68, local + 0.0001);
+      const wipe = easeInOut(local / wipeDuration);
+      const previousStillCovering = current > 0 && local < 0.68;
+
+      sceneNodes.forEach((node, index) => {
+        node.style.zIndex = String(index + 1);
+        if (index === current) {
+          node.style.visibility = "visible";
+          node.style.clipPath =
+            current === 0 ? "none" : `inset(0 ${Math.max(0, (1 - wipe) * 100)}% 0 0)`;
+          node.style.opacity = "1";
+          animateScene(node, local, index);
+        } else if (index === current - 1 && previousStillCovering) {
+          node.style.visibility = "visible";
+          node.style.clipPath = "none";
+          node.style.opacity = "1";
+          animateScene(node, PLAN.scenes[index].duration, index);
+        } else {
+          node.style.visibility = "hidden";
+          node.style.clipPath = "none";
+          node.style.opacity = "0";
+        }
+      });
+      progressFill.style.width = `${clamp(time / totalDuration) * 100}%`;
+      return { scene: current, time };
+    };
+
+    window.renderAt(0);
+  </script>
+</body>
+</html>
