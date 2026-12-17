@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import colorsys
 import re
 from collections import Counter
 
@@ -71,9 +70,13 @@ def mix(first: RGB, second: RGB, amount: float) -> RGB:
 
 
 def saturation(rgb: RGB) -> float:
-    hue, light, sat = colorsys.rgb_to_hls(*(channel / 255 for channel in rgb))
-    del hue, light
-    return sat
+    high = max(rgb)
+    low = min(rgb)
+    if high == 0:
+        return 0.0
+    # HSL saturation makes near-white colors look fully saturated. Chroma
+    # normalized by the brightest channel tracks actual colorfulness better.
+    return (high - low) / high
 
 
 def best_text_color(background: RGB) -> RGB:
@@ -146,7 +149,9 @@ def build_theme(capture: dict) -> dict[str, str]:
         body_fg = best_text_color(body_bg)
     body_fg = readable_against(body_fg, body_bg, 4.8)
 
-    theme_color = parse_color(visual.get("theme_color"))
+    theme_color = parse_color(
+        capture.get("theme_color") or visual.get("theme_color")
+    )
     button_colors = [
         parsed
         for item in visual.get("button_backgrounds") or []

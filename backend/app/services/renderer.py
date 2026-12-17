@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import inspect
 import json
 import shutil
@@ -125,6 +126,46 @@ async def _render_frames(
             await page.evaluate(
                 "() => document.fonts.ready.then(() => { window.fitAll(); return true; })"
             )
+            layout_issues = await page.evaluate(
+                """
+                () => {
+                  const issues = [];
+                  document.querySelectorAll('.fit').forEach((node) => {
+                    const limit = Number(node.dataset.maxHeight || 0);
+                    if (limit && node.scrollHeight > limit + 2) {
+                      issues.push(`${node.className}: text exceeds ${limit}px`);
+                    }
+                  });
+                  const critical = '.fit, .browser, .opening-footer, .closing-action';
+                  let cursor = 0;
+                  PLAN.scenes.forEach((scene) => {
+                    window.renderAt(cursor + Number(scene.duration) * 0.58);
+                    document.querySelectorAll(critical).forEach((node) => {
+                      const parentScene = node.closest('.scene');
+                      if (!parentScene || parentScene.style.visibility !== 'visible') return;
+                      const rect = node.getBoundingClientRect();
+                      if (
+                        rect.left < -2 || rect.top < -2 ||
+                        rect.right > 1922 || rect.bottom > 1082
+                      ) {
+                        issues.push(
+                          `${node.className}: outside frame ` +
+                          `[${Math.round(rect.left)},${Math.round(rect.top)},` +
+                          `${Math.round(rect.right)},${Math.round(rect.bottom)}]`
+                        );
+                      }
+                    });
+                    cursor += Number(scene.duration);
+                  });
+                  return issues;
+                }
+                """
+            )
+            if layout_issues:
+                raise RenderError(
+                    "The scene layout did not fit safely: "
+                    + "; ".join(layout_issues[:4])
+                )
             await page.evaluate("() => window.renderAt(0)")
 
             for frame in range(total_frames):
@@ -157,9 +198,11 @@ async def _render_frames(
         raise RenderError(f"Browser frame rendering failed: {exc.message}") from exc
     finally:
         if context is not None:
-            await context.close()
+            with contextlib.suppress(PlaywrightError):
+                await context.close()
         if browser is not None:
-            await browser.close()
+            with contextlib.suppress(PlaywrightError):
+                await browser.close()
 
 
 async def _encode_video(
@@ -200,7 +243,11 @@ async def _encode_video(
         "-map",
         "1:a:0",
         "-vf",
-        "scale=1920:1080,format=yuv420p",
+        "scale=1920:1080:in_range=pc:out_range=tv,format=yuv420p",
+        "-pix_fmt",
+        "yuv420p",
+        "-color_range",
+        "tv",
         "-c:v",
         "libx264",
         "-preset",

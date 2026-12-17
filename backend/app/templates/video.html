@@ -912,7 +912,7 @@
         }
       }
       const local = time - starts[current];
-      const wipeDuration = current === 0 ? 0.0001 : Math.min(0.68, local + 0.0001);
+      const wipeDuration = 0.68;
       const wipe = easeInOut(local / wipeDuration);
       const previousStillCovering = current > 0 && local < 0.68;
 

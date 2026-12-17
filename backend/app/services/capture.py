@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from playwright.async_api import (
 
 from app.core.config import Settings
 from app.core.urls import UrlSafetyError, validate_url
+from app.services.planner import rank_benefit_sections
 
 
 class CaptureError(RuntimeError):
@@ -333,19 +335,34 @@ async def _capture_visuals(
     )
     max_scroll = max(0, page_height - VIEWPORT["height"])
     candidates: list[tuple[str, float]] = []
-    for section in extracted.get("sections") or []:
+    for section in rank_benefit_sections(extracted.get("sections") or []):
         y = float(section.get("y") or 0)
-        if 280 <= y <= max_scroll + 100:
+        # Headings near the final viewport may sit slightly below max_scroll.
+        # Clamp them to the bottom capture instead of dropping the section.
+        if 280 <= y <= max_scroll + 900:
             candidates.append((str(section.get("heading") or ""), y))
 
     selected: list[tuple[str, int]] = []
+    selected_headings: set[str] = set()
     for heading, y in candidates:
+        heading_key = re.sub(
+            r"[\s.!?:;。！？：；]+", "", heading.casefold()
+        )
+        if heading_key and heading_key in selected_headings:
+            continue
         scroll_y = round(max(0, min(max_scroll, y - 110)))
-        if any(abs(scroll_y - existing_y) < 280 for _, existing_y in selected):
+        if any(
+            8 < abs(scroll_y - existing_y) < 420
+            for _, existing_y in selected
+        ):
             continue
         selected.append((heading, scroll_y))
+        if heading_key:
+            selected_headings.add(heading_key)
         if len(selected) == 2:
             break
+
+    selected.sort(key=lambda item: item[1])
 
     if len(selected) < 2 and max_scroll > 500:
         for fraction in (0.36, 0.67):
@@ -455,9 +472,11 @@ async def capture_website(
         raise CaptureError(f"Browser capture failed: {exc.message}") from exc
     finally:
         if context is not None:
-            await context.close()
+            with contextlib.suppress(PlaywrightError):
+                await context.close()
         if browser is not None:
-            await browser.close()
+            with contextlib.suppress(PlaywrightError):
+                await browser.close()
 
 
 class JobCaptureWriter:

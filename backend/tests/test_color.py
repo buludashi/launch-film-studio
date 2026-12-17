@@ -1,4 +1,4 @@
-from app.core.color import build_theme, contrast_ratio, parse_color
+from app.core.color import build_theme, contrast_ratio, parse_color, saturation
 
 
 def test_parse_color_supports_hex_and_rgb() -> None:
@@ -8,15 +8,17 @@ def test_parse_color_supports_hex_and_rgb() -> None:
     assert parse_color("rgba(12, 34, 56, 0.7)") == (12, 34, 56)
     assert parse_color("rgba(12, 34, 56, 0)") is None
     assert parse_color("not-a-color") is None
+    assert saturation((255, 253, 248)) < 0.05
+    assert saturation((233, 93, 53)) > 0.7
 
 
 def test_theme_is_derived_from_page_palette_and_stays_readable() -> None:
     theme = build_theme(
         {
+            "theme_color": "#e95d35",
             "visual": {
                 "body_background": "rgb(243, 240, 231)",
                 "body_color": "rgb(23, 32, 29)",
-                "theme_color": "#e95d35",
                 "backgrounds": [
                     {"value": "rgb(243, 240, 231)", "count": 20},
                     {"value": "rgb(233, 93, 53)", "count": 5},

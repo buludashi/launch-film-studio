@@ -63,6 +63,15 @@ async def run_smoke(*, keep_output: Path | None) -> dict:
                 final_url=url,
                 settings=settings,
             )
+            captured.data["ctas"] = [
+                {
+                    **cta,
+                    "href": url
+                    if str(cta.get("href") or "").startswith("file:")
+                    else cta.get("href"),
+                }
+                for cta in captured.data.get("ctas") or []
+            ]
             await context.close()
         finally:
             await browser.close()

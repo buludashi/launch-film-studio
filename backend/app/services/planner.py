@@ -96,6 +96,68 @@ CTA_NEGATIVE = {
     "跳过",
 }
 
+BENEFIT_NEGATIVE_PATTERNS = {
+    "we asked",
+    "meet some of our",
+    "customer stories",
+    "customer story",
+    "testimonials",
+    "how about",
+    "want to see",
+    "watch the",
+    "live demo",
+    "podcast",
+    "webinar",
+    "我们的客户",
+    "客户故事",
+    "用户故事",
+    "客户评价",
+}
+
+BENEFIT_POSITIVE_PATTERNS = (
+    "infrastructure",
+    "service",
+    "support",
+    "security",
+    "secure",
+    "private",
+    "privacy",
+    "workflow",
+    "project",
+    "manage",
+    "organize",
+    "collaborat",
+    "communicat",
+    "automat",
+    "analytic",
+    "insight",
+    "integrat",
+    "platform",
+    "data",
+    "reliable",
+    "durable",
+    "dependable",
+    "simple",
+    "easiest",
+    "faster",
+    "faster",
+    "built",
+    "create",
+    "growth",
+    "效率",
+    "协作",
+    "自动",
+    "安全",
+    "隐私",
+    "数据",
+    "集成",
+    "管理",
+    "可靠",
+    "服务",
+    "简单",
+    "支持",
+)
+
 
 @dataclass(frozen=True)
 class Benefit:
@@ -108,6 +170,10 @@ def _clean(value: Any, limit: int | None = None) -> str:
     if limit is not None and len(text) > limit:
         return text[: limit - 1].rstrip(" ,;:-|/–—") + "…"
     return text
+
+
+def _heading_key(value: Any) -> str:
+    return re.sub(r"[\s.!?:;。！？：；]+", "", _clean(value).casefold())
 
 
 def _looks_chinese(text: str) -> bool:
@@ -199,7 +265,7 @@ def _select_headings(capture: dict[str, Any]) -> list[str]:
     seen: set[str] = set()
     for heading in capture.get("headings") or []:
         text = _clean(heading.get("text"), 150)
-        key = text.casefold()
+        key = _heading_key(text)
         if len(text) < 2 or key in seen:
             continue
         seen.add(key)
@@ -236,37 +302,45 @@ def _benefit_candidates(
     tagline: str,
     description: str,
 ) -> list[Benefit]:
-    candidates: list[Benefit] = []
+    generic_keys = {_heading_key(item) for item in GENERIC_HEADINGS}
+    product_key = _heading_key(product_name)
+    tagline_key = _heading_key(tagline)
+    ranked = rank_benefit_sections(capture.get("sections") or [])
+    selected: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for index, section in enumerate(capture.get("sections") or []):
-        heading = _clean(section.get("heading"), 96)
-        body = _trim_sentence(_clean(section.get("body")), 180)
-        key = heading.casefold()
+    for section in ranked:
+        key = _heading_key(section.get("heading"))
         if (
-            len(heading) < 4
-            or key in seen
-            or key == product_name.casefold()
-            or key == tagline.casefold()
-            or key in GENERIC_HEADINGS
+            key in seen
+            or key == product_key
+            or key == tagline_key
+            or key in generic_keys
         ):
             continue
         seen.add(key)
-        if not body or body.casefold() == heading.casefold():
-            continue
-        candidates.append(Benefit(heading=heading, body=body))
-        if len(candidates) >= 5:
+        selected.append(section)
+        if len(selected) == 2:
             break
 
-    if len(candidates) >= 2:
-        return candidates
+    if len(selected) == 2:
+        selected.sort(key=lambda item: int(item.get("_position") or 0))
+        return [
+            Benefit(heading=item["heading"], body=item["body"])
+            for item in selected
+        ]
+
+    candidates = [
+        Benefit(heading=item["heading"], body=item["body"]) for item in selected
+    ]
 
     for heading in _select_headings(capture)[1:]:
-        key = heading.casefold()
+        key = _heading_key(heading)
         if (
             len(heading) < 4
             or key in seen
-            or key in GENERIC_HEADINGS
-            or key == tagline.casefold()
+            or key in generic_keys
+            or key == _heading_key(tagline)
+            or key == product_key
         ):
             continue
         body = _trim_sentence(description, 170)
@@ -307,6 +381,52 @@ def _benefit_candidates(
                 )
             )
     return candidates
+
+
+def rank_benefit_sections(sections: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return section evidence ordered by editorial usefulness for a feature beat."""
+    generic_keys = {_heading_key(item) for item in GENERIC_HEADINGS}
+    ranked: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for index, section in enumerate(sections):
+        heading = _clean(section.get("heading"), 96)
+        body = _trim_sentence(_clean(section.get("body")), 180)
+        key = _heading_key(heading)
+        if (
+            len(heading) < 4
+            or not body
+            or body.casefold() == heading.casefold()
+            or key in seen
+            or key in generic_keys
+        ):
+            continue
+        seen.add(key)
+        lowered = heading.casefold()
+        score = 2.0 - index * 0.05
+        if lowered.endswith("?"):
+            score -= 1.4
+        if any(pattern in lowered for pattern in BENEFIT_NEGATIVE_PATTERNS):
+            score -= 3.2
+        if any(pattern in lowered for pattern in BENEFIT_POSITIVE_PATTERNS):
+            score += 1.8
+        if 12 <= len(heading) <= 72:
+            score += 0.7
+        if body[0].islower():
+            score -= 1.2
+        ranked.append(
+            {
+                **section,
+                "heading": heading,
+                "body": body,
+                "_position": index,
+                "_rank_score": score,
+            }
+        )
+    ranked.sort(
+        key=lambda item: (item["_rank_score"], -item["_position"]),
+        reverse=True,
+    )
+    return ranked
 
 
 def _choose_cta(
@@ -400,18 +520,24 @@ def _visual_id_for_benefit(
     benefit: Benefit,
     index: int,
     visuals: list[dict[str, Any]],
+    used: set[str],
 ) -> str:
-    heading = benefit.heading.casefold()
+    heading = _heading_key(benefit.heading)
     for visual in visuals:
-        visual_heading = _clean(visual.get("heading"), 180).casefold()
+        visual_heading = _heading_key(visual.get("heading"))
         if (
             visual_heading
             and (visual_heading == heading or visual_heading in heading or heading in visual_heading)
         ):
             return str(visual.get("id") or "hero")
     non_hero = [visual for visual in visuals if visual.get("id") != "hero"]
+    available = [
+        visual for visual in non_hero if str(visual.get("id") or "") not in used
+    ]
+    if available:
+        return str(available[0].get("id"))
     if index < len(non_hero):
-        return str(non_hero[index].get("id"))
+        return str(non_hero[index].get("id") or "hero")
     return str(visuals[min(index + 1, len(visuals) - 1)].get("id") or "hero")
 
 
@@ -456,7 +582,15 @@ def plan_from_capture(capture: dict[str, Any]) -> dict[str, Any]:
         {"id": "hero", "file": "hero.jpg", "heading": "", "label": "Homepage"}
     ]
     benefit_scenes = []
+    used_visuals: set[str] = set()
     for index, benefit in enumerate(benefits):
+        visual_id = _visual_id_for_benefit(
+            benefit,
+            index,
+            visuals,
+            used_visuals,
+        )
+        used_visuals.add(visual_id)
         benefit_scenes.append(
             {
                 "id": f"benefit-{index + 1}",
@@ -465,7 +599,7 @@ def plan_from_capture(capture: dict[str, Any]) -> dict[str, Any]:
                 "eyebrow": "WHY IT MATTERS" if index == 0 else "THE DIFFERENCE",
                 "title": benefit.heading,
                 "body": benefit.body,
-                "asset": _visual_id_for_benefit(benefit, index, visuals),
+                "asset": visual_id,
                 "source": benefit.heading,
             }
         )

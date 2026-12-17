@@ -75,7 +75,7 @@ async def verify_outputs(
         )
     if int(video.get("width") or 0) != 1920 or int(video.get("height") or 0) != 1080:
         raise VerificationError("video.mp4 must be exactly 1920x1080.")
-    if video.get("pix_fmt") not in {"yuv420p", "yuvj420p"}:
+    if video.get("pix_fmt") != "yuv420p":
         raise VerificationError("video.mp4 must use a widely compatible 4:2:0 pixel format.")
 
     try:
